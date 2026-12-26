@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "PailaWorkspace": {
+      "title": "Paila Workspace",
+      "description": "Private personal life companion workspace containing settings and module collections for a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "number",
+          "description": "Schema version number."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest save.",
+          "maxLength": 64
+        },
+        "settings": {
+          "type": "object",
+          "description": "User preferences and daily/weekly targets."
+        },
+        "goals": {
+          "type": "array",
+          "description": "Personal goals and milestone checklists."
+        },
+        "habits": {
+          "type": "array",
+          "description": "Daily habits and completion date arrays."
+        },
+        "workouts": {
+          "type": "array",
+          "description": "Gym and conditioning workout logs."
+        },
+        "jobs": {
+          "type": "array",
+          "description": "Job application pipeline entries."
+        },
+        "leads": {
+          "type": "array",
+          "description": "Networking contacts and job leads."
+        },
+        "musicPieces": {
+          "type": "array",
+          "description": "Repertoire songs and lesson pieces."
+        },
+        "practiceSessions": {
+          "type": "array",
+          "description": "Logged music practice sessions."
+        },
+        "learningTracks": {
+          "type": "array",
+          "description": "Learning and certification study tracks."
+        },
+        "healthLogs": {
+          "type": "array",
+          "description": "Daily water, sleep, mood, energy, and step check-ins."
+        },
+        "savingsGoals": {
+          "type": "array",
+          "description": "Personal savings goals."
+        },
+        "transactions": {
+          "type": "array",
+          "description": "Income and expense ledger entries."
+        },
+        "books": {
+          "type": "array",
+          "description": "Reading shelves and book progress."
+        },
+        "journalEntries": {
+          "type": "array",
+          "description": "Daily reflections and weekly reviews."
+        },
+        "reminders": {
+          "type": "array",
+          "description": "Unified life reminders and follow-ups."
+        }
+      },
+      "required": ["ownerId", "version", "updatedAt", "settings"]
+    }
+  },
+  "firestore": {
+    "/pailaWorkspaces/{workspaceId}": {
+      "schema": "PailaWorkspace",
+      "description": "Single owner-scoped document per authenticated user holding their Paila companion data."
+    }
+  }
+}
