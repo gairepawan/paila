@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-devanagari: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif;
+
+  /* Paila Organic Forest & Warm Cream Palette */
+  --color-cream: #F8F7F2;
+  --color-cream-dark: #F1EFE6;
+  --color-cream-deep: #E7E4D8;
+  --color-forest: #2F5541;
+  --color-forest-hover: #244232;
+  --color-forest-deep: #1E352B;
+  --color-sage: #5A7263;
+  --color-sage-light: #9FC08D;
+  --color-sage-soft: #DCE6C1;
+  --color-sage-tint: #EDF2E6;
+  --color-amber-warm: #B97C32;
+  --color-amber-bg: #FBF2E4;
+  --color-terra: #B45646;
+  --color-terra-bg: #FBECE9;
+  --color-slate-water: #436C85;
+  --color-slate-water-bg: #EBF2F6;
+  --color-hairline: #E3E1D7;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-forest-deep);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  /* Subtle warm scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #D7D4C8;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #BFC4B5;
+  }
+}
+
+@layer components {
+  .font-nepali {
+    font-family: var(--font-devanagari);
+  }
+
+  .paila-card {
+    background-color: #FFFFFF;
+    border: 1px solid var(--color-hairline);
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(30, 53, 43, 0.03), 0 6px 20px rgba(30, 53, 43, 0.025);
+  }
+
+  .paila-card-interactive {
+    background-color: #FFFFFF;
+    border: 1px solid var(--color-hairline);
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgba(30, 53, 43, 0.03);
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .paila-card-interactive:hover {
+    border-color: #CBD3C4;
+    box-shadow: 0 4px 16px rgba(47, 85, 65, 0.07);
+    transform: translateY(-1px);
+  }
+
+  .paila-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: var(--color-forest);
+    color: #F8F7F2;
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 0.55rem 1rem;
+    border-radius: 0.75rem;
+    transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+    cursor: pointer;
+  }
+  .paila-btn-primary:hover {
+    background-color: var(--color-forest-hover);
+    box-shadow: 0 4px 12px rgba(47, 85, 65, 0.18);
+  }
+  .paila-btn-primary:active {
+    transform: scale(0.98);
+  }
+
+  .paila-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: var(--color-cream-dark);
+    color: var(--color-forest-deep);
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 0.55rem 0.95rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-hairline);
+    transition: background-color 150ms ease, border-color 150ms ease;
+    cursor: pointer;
+  }
+  .paila-btn-secondary:hover {
+    background-color: var(--color-cream-deep);
+    border-color: #CFCFC2;
+  }
+
+  .paila-input {
+    width: 100%;
+    background-color: #FCFBF7;
+    border: 1px solid var(--color-hairline);
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.8rem;
+    font-size: 0.875rem;
+    color: var(--color-forest-deep);
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+  .paila-input:focus {
+    background-color: #FFFFFF;
+    border-color: var(--color-forest);
+    box-shadow: 0 0 0 3px rgba(47, 85, 65, 0.12);
+  }
+
+  .paila-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-sage);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.35rem;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 240ms ease-out both;
+}
