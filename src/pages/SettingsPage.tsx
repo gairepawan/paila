@@ -24,7 +24,7 @@ export const SettingsPage: React.FC = () => {
       <SectionHeader
         overline="Preferences & Privacy"
         title="Settings & Backup"
-        subtitle="Your data stays strictly local in this browser. Export a JSON backup anytime."
+        subtitle="Your personal journey stays private to your Paila account. Export a JSON backup anytime."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -111,9 +111,9 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           <div className="pt-4 border-t border-[#ECEAE1] space-y-3">
-            <h2 className="text-base font-bold text-[#1E352B]">Local Data & Backup</h2>
+            <h2 className="text-base font-bold text-[#1E352B]">Account Data & Backup</h2>
             <p className="text-xs text-[#5A7263]">
-              Everything in Paila is saved automatically to your browser’s local storage. Download a backup file to keep a copy or move between devices.
+              Changes sync privately to your signed-in account. Download a JSON backup anytime to keep an extra copy.
             </p>
             <div className="flex flex-wrap gap-2.5">
               <button type="button" onClick={exportBackup} className="paila-btn-primary">

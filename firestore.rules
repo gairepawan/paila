@@ -1,0 +1,157 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection pailaWorkspaces (document ID: Firebase Auth UID) ->
+//   ownerId: string (required, immutable, == request.auth.uid, size <= 128)
+//   version: number (required, == 1)
+//   updatedAt: string (required, ISO timestamp, size <= 64)
+//   settings: map (required: name <= 80, dailyWaterTarget 1..50, dailySleepTarget 1..24,
+//                  weeklyWorkoutTarget 1..30, weeklyMusicMinutesTarget 1..3000, currencySymbol <= 5)
+//   goals: list (required, size <= 200)
+//   habits: list (required, size <= 100)
+//   workouts: list (required, size <= 1000)
+//   jobs: list (required, size <= 500)
+//   leads: list (required, size <= 500)
+//   musicPieces: list (required, size <= 200)
+//   practiceSessions: list (required, size <= 1000)
+//   learningTracks: list (required, size <= 100)
+//   healthLogs: list (required, size <= 1000)
+//   savingsGoals: list (required, size <= 100)
+//   transactions: list (required, size <= 2000)
+//   books: list (required, size <= 500)
+//   journalEntries: list (required, size <= 1000)
+//   reminders: list (required, size <= 500)
+//
+// Access Matrix:
+// Collection pailaWorkspaces/{workspaceId}:
+//   get:    owner only (request.auth.uid == workspaceId && resource.data.ownerId == request.auth.uid)
+//   list:   denied (no collection listing; app subscribes directly to its single UID doc)
+//   create: owner only (request.auth.uid == workspaceId && request.resource.data.ownerId == request.auth.uid && isValidWorkspace)
+//   update: owner only (request.auth.uid == workspaceId && resource.data.ownerId == request.auth.uid && ownerId immutable && isValidWorkspace)
+//   delete: owner only (request.auth.uid == workspaceId && resource.data.ownerId == request.auth.uid)
+// All other paths: denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedList(value, maxLen) {
+      return value is list && value.size() <= maxLen;
+    }
+
+    function isValidSettings(s) {
+      return s is map
+        && s.keys().hasAll([
+          'name',
+          'dailyWaterTarget',
+          'dailySleepTarget',
+          'weeklyWorkoutTarget',
+          'weeklyMusicMinutesTarget',
+          'currencySymbol'
+        ])
+        && s.keys().hasOnly([
+          'name',
+          'dailyWaterTarget',
+          'dailySleepTarget',
+          'weeklyWorkoutTarget',
+          'weeklyMusicMinutesTarget',
+          'currencySymbol'
+        ])
+        && s.name is string && s.name.size() <= 80
+        && s.currencySymbol is string && s.currencySymbol.size() <= 5
+        && s.dailyWaterTarget is number && s.dailyWaterTarget >= 1 && s.dailyWaterTarget <= 50
+        && s.dailySleepTarget is number && s.dailySleepTarget >= 1 && s.dailySleepTarget <= 24
+        && s.weeklyWorkoutTarget is number && s.weeklyWorkoutTarget >= 1 && s.weeklyWorkoutTarget <= 30
+        && s.weeklyMusicMinutesTarget is number && s.weeklyMusicMinutesTarget >= 1 && s.weeklyMusicMinutesTarget <= 3000;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'version',
+          'updatedAt',
+          'settings',
+          'goals',
+          'habits',
+          'workouts',
+          'jobs',
+          'leads',
+          'musicPieces',
+          'practiceSessions',
+          'learningTracks',
+          'healthLogs',
+          'savingsGoals',
+          'transactions',
+          'books',
+          'journalEntries',
+          'reminders'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'version',
+          'updatedAt',
+          'settings',
+          'goals',
+          'habits',
+          'workouts',
+          'jobs',
+          'leads',
+          'musicPieces',
+          'practiceSessions',
+          'learningTracks',
+          'healthLogs',
+          'savingsGoals',
+          'transactions',
+          'books',
+          'journalEntries',
+          'reminders'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.version is number && data.version == 1
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64
+        && isValidSettings(data.settings)
+        && isBoundedList(data.goals, 200)
+        && isBoundedList(data.habits, 100)
+        && isBoundedList(data.workouts, 1000)
+        && isBoundedList(data.jobs, 500)
+        && isBoundedList(data.leads, 500)
+        && isBoundedList(data.musicPieces, 200)
+        && isBoundedList(data.practiceSessions, 1000)
+        && isBoundedList(data.learningTracks, 100)
+        && isBoundedList(data.healthLogs, 1000)
+        && isBoundedList(data.savingsGoals, 100)
+        && isBoundedList(data.transactions, 2000)
+        && isBoundedList(data.books, 500)
+        && isBoundedList(data.journalEntries, 1000)
+        && isBoundedList(data.reminders, 500);
+    }
+
+    match /pailaWorkspaces/{workspaceId} {
+      allow get: if isOwner(workspaceId) && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isOwner(workspaceId)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidWorkspace(request.resource.data);
+      allow update: if isOwner(workspaceId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidWorkspace(request.resource.data);
+      allow delete: if isOwner(workspaceId)
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
