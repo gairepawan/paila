@@ -195,6 +195,7 @@ export interface Reminder {
   recurrence: 'none' | 'daily' | 'weekly' | 'monthly';
   done: boolean;
   notes: string;
+  smsAlert?: boolean;
 }
 
 export interface UserSettings {
@@ -204,6 +205,8 @@ export interface UserSettings {
   weeklyWorkoutTarget: number;
   weeklyMusicMinutesTarget: number;
   currencySymbol: string;
+  phoneNumber?: string;
+  defaultSmsAlerts?: boolean;
 }
 
 export interface PailaState {

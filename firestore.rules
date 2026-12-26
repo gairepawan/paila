@@ -72,14 +72,18 @@ service cloud.firestore {
           'dailySleepTarget',
           'weeklyWorkoutTarget',
           'weeklyMusicMinutesTarget',
-          'currencySymbol'
+          'currencySymbol',
+          'phoneNumber',
+          'defaultSmsAlerts'
         ])
         && s.name is string && s.name.size() > 0 && s.name.size() <= 80
         && s.currencySymbol is string && s.currencySymbol.size() > 0 && s.currencySymbol.size() <= 5
         && s.dailyWaterTarget is number && s.dailyWaterTarget >= 1 && s.dailyWaterTarget <= 50
         && s.dailySleepTarget is number && s.dailySleepTarget >= 1 && s.dailySleepTarget <= 24
         && s.weeklyWorkoutTarget is number && s.weeklyWorkoutTarget >= 1 && s.weeklyWorkoutTarget <= 30
-        && s.weeklyMusicMinutesTarget is number && s.weeklyMusicMinutesTarget >= 1 && s.weeklyMusicMinutesTarget <= 3000;
+        && s.weeklyMusicMinutesTarget is number && s.weeklyMusicMinutesTarget >= 1 && s.weeklyMusicMinutesTarget <= 3000
+        && (!('phoneNumber' in s) || (s.phoneNumber is string && s.phoneNumber.size() <= 24))
+        && (!('defaultSmsAlerts' in s) || s.defaultSmsAlerts is bool);
     }
 
     function isValidWorkspace(data) {
@@ -153,7 +157,7 @@ service cloud.firestore {
         && resource.data.get('ownerId', '') == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'version'])
         && isValidWorkspace(request.resource.data);
-      allow delete: if isAdmin() || (isOwner(workspaceId) && resource.data.get('ownerId', '') == request.auth.uid);
+      allow delete: if isAdmin() || (isOwner(workspaceId) && (resource == null || resource.data.get('ownerId', '') == request.auth.uid));
     }
 
     match /{document=**} {

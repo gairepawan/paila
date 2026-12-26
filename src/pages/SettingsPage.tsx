@@ -1,13 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { usePaila } from '../store/usePailaStore';
 import { SectionHeader } from '../components/UI';
 import { PailaLogoMark } from '../components/PailaLogo';
 
 export const SettingsPage: React.FC = () => {
-  const { state, update, exportBackup, importBackup, resetToDemo, clearAllData } = usePaila();
+  const { state, update, exportBackup, importBackup, resetToDemo, clearAllData, notify } = usePaila();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState('');
+  const [phoneDraft, setPhoneDraft] = useState(state.settings.phoneNumber ?? '');
+
+  useEffect(() => {
+    setPhoneDraft(state.settings.phoneNumber ?? '');
+  }, [state.settings.phoneNumber]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setImportError('');
@@ -108,6 +113,70 @@ export const SettingsPage: React.FC = () => {
                 }
               />
             </div>
+          </div>
+
+          {/* Text Alerts (SMS) */}
+          <div className="pt-4 border-t border-[#ECEAE1] space-y-3">
+            <div>
+              <h2 className="text-base font-bold text-[#1E352B]">Text Alerts (SMS)</h2>
+              <p className="text-xs text-[#5A7263]">
+                Save your mobile number and choose whether new reminders turn text alerts on by default.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:items-end">
+              <div className="flex-1">
+                <label className="paila-label">Mobile Phone Number</label>
+                <input
+                  type="tel"
+                  className="paila-input"
+                  maxLength={24}
+                  placeholder="+1 555 123 4567"
+                  value={phoneDraft}
+                  onChange={(e) => setPhoneDraft(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned = phoneDraft.trim().replace(/[^0-9+\-() ]/g, '').slice(0, 24);
+                  setPhoneDraft(cleaned);
+                  update('settings', (s) => ({ ...s, phoneNumber: cleaned }));
+                  notify(cleaned ? 'Phone number saved for text alerts' : 'Phone number cleared');
+                }}
+                className="paila-btn-primary sm:mb-[1px]"
+              >
+                Save Number
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7]">
+              <div>
+                <div className="text-xs font-semibold text-[#1E352B]">Enable text alerts by default</div>
+                <div className="text-[11px] text-[#5A7263]">
+                  New reminders will start with SMS ON (you can toggle each reminder anytime).
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(state.settings.defaultSmsAlerts)}
+                aria-label="Enable text alerts by default"
+                onClick={() =>
+                  update('settings', (s) => ({ ...s, defaultSmsAlerts: !s.defaultSmsAlerts }))
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
+                  state.settings.defaultSmsAlerts ? 'bg-[#2F5541]' : 'bg-[#D5D3C7]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transform transition-transform mt-0.5 ${
+                    state.settings.defaultSmsAlerts ? 'translate-x-5.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+            <p className="text-[11px] text-[#6B7E72] leading-relaxed">
+              Note: Saving your number and per-reminder preferences is live now. Sending actual SMS messages to your phone requires connecting a backend SMS provider (such as Twilio) with a scheduled sender so API credentials stay private.
+            </p>
           </div>
 
           <div className="pt-4 border-t border-[#ECEAE1] space-y-3">

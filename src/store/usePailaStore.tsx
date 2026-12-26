@@ -63,6 +63,9 @@ function sanitizeSettings(raw: Partial<UserSettings> | undefined, fallbackName?:
     const n = Number(val);
     return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
   };
+  const phone = typeof raw?.phoneNumber === 'string'
+    ? raw.phoneNumber.trim().replace(/[^0-9+\-() ]/g, '').slice(0, 24)
+    : '';
   return {
     name: typeof raw?.name === 'string' && raw.name.trim()
       ? raw.name.trim().slice(0, 80)
@@ -74,6 +77,8 @@ function sanitizeSettings(raw: Partial<UserSettings> | undefined, fallbackName?:
     currencySymbol: typeof raw?.currencySymbol === 'string' && raw.currencySymbol.trim()
       ? raw.currencySymbol.trim().slice(0, 5)
       : empty.currencySymbol,
+    phoneNumber: phone,
+    defaultSmsAlerts: Boolean(raw?.defaultSmsAlerts),
   };
 }
 
