@@ -110,7 +110,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <PailaLogoMark size={52} className="rounded-[14px] shadow-xs" />
           </div>
           <h2 className="text-2xl font-bold tracking-[-0.03em] text-[#1E352B] mt-2.5 leading-none">
-            Paila.
+            Paila
           </h2>
           <p className="font-nepali text-xs text-[#5A7263] mt-1">पाइला · Small steps. A meaningful life.</p>
         </div>

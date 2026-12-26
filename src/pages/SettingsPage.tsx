@@ -52,7 +52,7 @@ export const SettingsPage: React.FC = () => {
     }
     const res = await sendNtfyNotification(
       cleaned,
-      'Paila. Test Alert',
+      'Paila Test Alert',
       'Small steps. A meaningful life. Push alerts are connected!'
     );
     setSendingTest(false);
@@ -362,7 +362,7 @@ export const SettingsPage: React.FC = () => {
           <div className="paila-card !bg-[#FAF9F4] p-7 flex flex-col items-center text-center justify-center">
             <PailaLogoMark size={76} className="rounded-[20px] shadow-sm" />
             <div className="text-[36px] font-bold tracking-[-0.035em] text-[#1E352B] mt-3 leading-none">
-              Paila.
+              Paila
             </div>
             <div className="font-nepali text-sm font-medium text-[#5A7263] mt-1">पाइला</div>
             <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5A7263] mt-4">

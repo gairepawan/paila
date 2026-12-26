@@ -39,7 +39,7 @@ export const PailaWordmark: React.FC<{ compact?: boolean }> = ({ compact = false
     <PailaLogoMark size={compact ? 36 : 42} className="shrink-0 shadow-sm rounded-[10px]" />
     <div className="leading-none">
       <div className="text-[20px] font-bold tracking-[-0.03em] text-[#1E352B]">
-        Paila<span className="text-[#2F5541]">.</span>
+        Paila
       </div>
       <div className="font-nepali text-[11px] font-medium text-[#5A7263] mt-0.5 tracking-wide">
         पाइला
