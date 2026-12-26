@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
@@ -9,7 +10,7 @@ import {
   User,
 } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, isAdminEmail, OperationType } from '../firebase';
 import { PailaState, UserSettings } from '../types/paila';
 import { AuthMode } from '../components/AuthModal';
 import { createEmptyState, createSeedState } from './seedData';
@@ -43,6 +44,8 @@ interface PailaContextValue {
   signInWithEmail: (email: string, password: string) => Promise<AuthResult>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<AuthResult>;
   resetPassword: (email: string) => Promise<AuthResult>;
+  sendVerificationEmail: () => Promise<void>;
+  refreshAuthUser: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
   exportBackup: () => void;
   importBackup: (json: string) => { ok: boolean; error?: string };
@@ -230,6 +233,9 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (name) {
           await updateProfile(cred.user, { displayName: name });
         }
+        if (isAdminEmail(cred.user) && !cred.user.emailVerified) {
+          void sendEmailVerification(cred.user).catch(() => {});
+        }
         const starter = createSeedState();
         if (name) starter.settings.name = name.split(' ')[0].slice(0, 80);
         setStateInternal(starter);
@@ -251,6 +257,24 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (err) {
       return { ok: false, error: friendlyAuthError(err) };
     }
+  }, []);
+
+  const sendVerificationEmail = useCallback(async () => {
+    if (!auth.currentUser) return;
+    try {
+      await sendEmailVerification(auth.currentUser);
+      notify('Verification email sent — check your inbox');
+    } catch {
+      notify('Could not send verification email right now. Try again shortly.');
+    }
+  }, [notify]);
+
+  const refreshAuthUser = useCallback(async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    setUser(auth.currentUser ? Object.assign(Object.create(Object.getPrototypeOf(auth.currentUser)), auth.currentUser) : null);
+    return Boolean(auth.currentUser.emailVerified);
   }, []);
 
   const signOutUser = useCallback(async () => {
@@ -360,6 +384,8 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         signInWithEmail,
         signUpWithEmail,
         resetPassword,
+        sendVerificationEmail,
+        refreshAuthUser,
         signOutUser,
         exportBackup,
         importBackup,

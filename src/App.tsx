@@ -13,10 +13,12 @@ import {
   Music,
   PiggyBank,
   Settings,
+  ShieldCheck,
   Target,
   X,
 } from 'lucide-react';
 import { NavRoute } from './types/paila';
+import { isAdminEmail, isAdminUser } from './firebase';
 import { PailaProvider, usePaila } from './store/usePailaStore';
 import { PailaWordmark } from './components/PailaLogo';
 import { AuthModal } from './components/AuthModal';
@@ -34,6 +36,7 @@ import { ReadingPage } from './pages/ReadingPage';
 import { JournalPage } from './pages/JournalPage';
 import { RemindersPage } from './pages/RemindersPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AdminPage } from './pages/AdminPage';
 
 interface NavItem {
   id: NavRoute;
@@ -113,6 +116,7 @@ const AppShell: React.FC = () => {
       case 'journal': return <JournalPage />;
       case 'reminders': return <RemindersPage />;
       case 'settings': return <SettingsPage />;
+      case 'admin': return <AdminPage />;
     }
   };
 
@@ -206,6 +210,28 @@ const AppShell: React.FC = () => {
               Sign Up
             </button>
           </div>
+        )}
+
+        {isAdminEmail(user) && (
+          <button
+            type="button"
+            onClick={() => navigate('admin')}
+            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${
+              route === 'admin'
+                ? 'bg-[#2F5541] text-[#F8F7F2]'
+                : 'text-[#394D41] hover:bg-[#E7E4D8]/80'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 truncate">
+              <ShieldCheck className={`w-4 h-4 ${route === 'admin' ? 'text-[#DCE6C1]' : 'text-[#5A7263]'}`} />
+              Admin Portal
+            </span>
+            {!isAdminUser(user) && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FBF2E4] text-[#9A6522]">
+                Verify
+              </span>
+            )}
+          </button>
         )}
 
         <button

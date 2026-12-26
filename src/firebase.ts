@@ -7,6 +7,22 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+// Bootstrapped owner email (enforced identically server-side in firestore.rules)
+export const ADMIN_EMAIL = 'pgaire.mail@gmail.com';
+
+export function isAdminUser(user: { email?: string | null; emailVerified?: boolean } | null): boolean {
+  return Boolean(
+    user &&
+      user.email &&
+      user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+      user.emailVerified === true
+  );
+}
+
+export function isAdminEmail(user: { email?: string | null } | null): boolean {
+  return Boolean(user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

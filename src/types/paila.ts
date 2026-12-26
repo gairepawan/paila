@@ -11,7 +11,8 @@ export type NavRoute =
   | 'reading'
   | 'journal'
   | 'reminders'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type GoalCategory = 'Career' | 'Health' | 'Music' | 'Learning' | 'Finance' | 'Personal';
 export type Priority = 'low' | 'medium' | 'high';
