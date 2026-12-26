@@ -7,7 +7,7 @@ export const createSeedState = (): PailaState => {
   return {
     version: 1,
     settings: {
-      name: 'Pawan',
+      name: 'Friend',
       dailyWaterTarget: 8,
       dailySleepTarget: 7.5,
       weeklyWorkoutTarget: 4,

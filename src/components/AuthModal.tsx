@@ -172,7 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="text"
                     required
                     maxLength={80}
-                    placeholder="Pawan"
+                    placeholder="John Doe"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />

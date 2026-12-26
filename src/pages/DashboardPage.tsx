@@ -35,7 +35,7 @@ import {
 import { Badge, ProgressBar, ProgressRing, categoryTone } from '../components/UI';
 
 export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> = ({ onNavigate }) => {
-  const { state, update, notify } = usePaila();
+  const { state, user, update, notify } = usePaila();
   const today = toISODate();
   const last7 = lastNDays(7);
 
@@ -151,7 +151,9 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
               {formatFriendlyDate()} · Your Personal Life Companion
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] mt-2">
-              {getGreeting()}, {state.settings.name || 'Friend'}.
+              {user && state.settings.name && state.settings.name !== 'Friend'
+                ? `${getGreeting()}, ${state.settings.name}.`
+                : `${getGreeting()}.`}
             </h1>
             <p className="text-sm sm:text-[15px] text-[#E6EDE2] mt-1.5 max-w-xl">
               Small steps. A meaningful life. One step at a time.
