@@ -8,7 +8,9 @@ rules_version = '2';
 //   settings: map (required: name non-empty <= 80, dailyWaterTarget 1..50, dailySleepTarget 1..24,
 //                  weeklyWorkoutTarget 1..30, weeklyMusicMinutesTarget 1..3000, currencySymbol non-empty <= 5;
 //                  optional: phoneNumber ^[0-9+\-() ]{0,24}$, defaultSmsAlerts bool,
-//                  ntfyTopic ^[a-zA-Z0-9_-]{0,64}$, theme 'light'|'dark', language 'en'|'ne')
+//                  ntfyTopic ^[a-zA-Z0-9_-]{0,64}$, theme 'light'|'dark', language 'en'|'ne',
+//                  timezone ^[a-zA-Z0-9_/+.-]{0,64}$, timeFormat '12h'|'24h',
+//                  categoryBudgets map size <= 20)
 //   goals: list (required, size <= 200)
 //   habits: list (required, size <= 100)
 //   workouts: list (required, size <= 1000)
@@ -29,7 +31,7 @@ rules_version = '2';
 //   tone: string (required, 'info'|'sage'|'amber')
 //   active: bool (required)
 //   updatedAt: string (required, ISO-8601 UTC timestamp)
-//   updatedBy: string (required, email <= 254)
+//   updatedBy: string (required, literal 'admin')
 //
 // Access Matrix:
 // Bootstrapped single admin: verified email 'pgaire.mail@gmail.com' (email_verified == true).
@@ -96,10 +98,13 @@ service cloud.firestore {
           'defaultSmsAlerts',
           'ntfyTopic',
           'theme',
-          'language'
+          'language',
+          'timezone',
+          'timeFormat',
+          'categoryBudgets'
         ])
-        && s.name is string && s.name.size() > 0 && s.name.size() <= 80 && s.name.matches('.*\\S.*')
-        && s.currencySymbol is string && s.currencySymbol.size() > 0 && s.currencySymbol.size() <= 5 && s.currencySymbol.matches('.*\\S.*')
+        && s.name is string && s.name.size() > 0 && s.name.size() <= 80 && s.name.matches('(?s).*\\S.*')
+        && s.currencySymbol is string && s.currencySymbol.size() > 0 && s.currencySymbol.size() <= 5 && s.currencySymbol.matches('(?s).*\\S.*')
         && s.dailyWaterTarget is number && s.dailyWaterTarget >= 1 && s.dailyWaterTarget <= 50
         && s.dailySleepTarget is number && s.dailySleepTarget >= 1 && s.dailySleepTarget <= 24
         && s.weeklyWorkoutTarget is number && s.weeklyWorkoutTarget >= 1 && s.weeklyWorkoutTarget <= 30
@@ -108,7 +113,10 @@ service cloud.firestore {
         && (!('defaultSmsAlerts' in s) || s.defaultSmsAlerts is bool)
         && (!('ntfyTopic' in s) || (s.ntfyTopic is string && s.ntfyTopic.matches('^[a-zA-Z0-9_-]{0,64}$')))
         && (!('theme' in s) || (s.theme is string && s.theme in ['light', 'dark']))
-        && (!('language' in s) || (s.language is string && s.language in ['en', 'ne']));
+        && (!('language' in s) || (s.language is string && s.language in ['en', 'ne']))
+        && (!('timezone' in s) || (s.timezone is string && s.timezone.matches('^[a-zA-Z0-9_/+.-]{0,64}$')))
+        && (!('timeFormat' in s) || (s.timeFormat is string && s.timeFormat in ['12h', '24h']))
+        && (!('categoryBudgets' in s) || (s.categoryBudgets is map && s.categoryBudgets.size() <= 20));
     }
 
     function isValidWorkspace(data) {
@@ -178,7 +186,7 @@ service cloud.firestore {
         && data.message is string && data.message.size() <= 280
         && data.tone is string && data.tone in ['info', 'sage', 'amber']
         && data.active is bool
-        && (!data.active || (data.message.size() > 0 && data.message.matches('.*\\S.*')))
+        && (!data.active || (data.message.size() > 0 && data.message.matches('(?s).*\\S.*')))
         && isIsoUtcTimestamp(data.updatedAt)
         && data.updatedBy == 'admin';
     }

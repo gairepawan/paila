@@ -165,7 +165,15 @@ export const ReadingPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => update('books', (prev) => prev.filter((x) => x.id !== b.id))}
+                        onClick={() => {
+                          const deleted = b;
+                          update('books', (prev) => prev.filter((x) => x.id !== b.id));
+                          notify(`Deleted "${deleted.title}"`, () => {
+                            update('books', (prev) =>
+                              prev.some((x) => x.id === deleted.id) ? prev : [deleted, ...prev]
+                            );
+                          });
+                        }}
                         className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
                         aria-label="Delete book"
                       >

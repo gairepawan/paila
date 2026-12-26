@@ -1,15 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { PiggyBank, Plus, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Copy, Download, PiggyBank, Plus, Repeat, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip, CartesianGrid } from 'recharts';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, Modal, ProgressBar, SectionHeader, StatCard } from '../components/UI';
 import { formatShortDate, offsetDate, uid } from '../utils/dates';
+import { downloadCSV } from '../utils/csv';
 import { useClock } from '../hooks/useClock';
 
 export const FinancePage: React.FC = () => {
   const { state, update, notify } = usePaila();
   const { now, todayKey } = useClock();
   const sym = state.settings.currencySymbol || '$';
+
+  const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [budgetModal, setBudgetModal] = useState(false);
+  const [bCat, setBCat] = useState('Food');
+  const [bLimit, setBLimit] = useState('300');
 
   const [savModal, setSavModal] = useState(false);
   const [sTitle, setSTitle] = useState('');
@@ -24,6 +30,7 @@ export const FinancePage: React.FC = () => {
   const [tType, setTType] = useState<'income' | 'expense'>('expense');
   const [tCategory, setTCategory] = useState('Food');
   const [tDate, setTDate] = useState(todayKey);
+  const [tRecurring, setTRecurring] = useState(false);
 
   useEffect(() => {
     if (!savModal) setSDate(offsetDate(120, now));
@@ -33,42 +40,70 @@ export const FinancePage: React.FC = () => {
     if (!txModal) setTDate(todayKey);
   }, [todayKey, txModal]);
 
-  const totalIncome = state.transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const totalExpenses = state.transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const currentMonth = todayKey.slice(0, 7);
+  const months = useMemo(() => {
+    const set = new Set<string>([currentMonth]);
+    for (const tx of state.transactions) {
+      if (tx.date?.length >= 7) set.add(tx.date.slice(0, 7));
+    }
+    return [...set].sort().reverse();
+  }, [state.transactions, currentMonth]);
+
+  const visibleTx = useMemo(
+    () =>
+      monthFilter === 'all'
+        ? state.transactions
+        : state.transactions.filter((t) => t.date.startsWith(monthFilter)),
+    [state.transactions, monthFilter]
+  );
+
+  const totalIncome = visibleTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const totalExpenses = visibleTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
   const net = totalIncome - totalExpenses;
   const totalSaved = state.savingsGoals.reduce((s, g) => s + g.currentAmount, 0);
 
-  // Category spend chart
+  // Category spend chart for selected month/filter
   const byCatMap = new Map<string, number>();
-  state.transactions
+  visibleTx
     .filter((t) => t.type === 'expense')
     .forEach((t) => byCatMap.set(t.category, (byCatMap.get(t.category) ?? 0) + t.amount));
   const catData = [...byCatMap.entries()].map(([category, amount]) => ({ category, amount }));
+
+  // Budget spend computed against active month (or current month when viewing All)
+  const budgetMonth = monthFilter === 'all' ? currentMonth : monthFilter;
+  const budgets = state.settings.categoryBudgets ?? {};
+  const budgetEntries = Object.entries(budgets).map(([cat, limit]) => {
+    const spent = state.transactions
+      .filter((t) => t.type === 'expense' && t.date.startsWith(budgetMonth) && t.category.toLowerCase() === cat.toLowerCase())
+      .reduce((s, t) => s + t.amount, 0);
+    return { cat, limit, spent, pct: Math.min(100, Math.round((spent / Math.max(1, limit)) * 100)), over: spent > limit };
+  });
 
   const addSavingsGoal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!sTitle.trim()) return;
     update('savingsGoals', (prev) => [
+      ...prev,
       {
         id: uid('sav'),
         title: sTitle.trim(),
-        currentAmount: Math.max(0, Number(sCurrent) || 0),
-        targetAmount: Math.max(1, Number(sTarget) || 100),
+        currentAmount: Number(sCurrent) || 0,
+        targetAmount: Number(sTarget) || 1000,
         targetDate: sDate,
         category: sCat,
       },
-      ...prev,
     ]);
     setSTitle('');
+    setSCurrent(0);
     setSavModal(false);
-    notify('Savings goal added');
+    notify('Savings goal created');
   };
 
-  const quickDeposit = (id: string, amount: number) => {
+  const quickDeposit = (id: string, delta: number) => {
     update('savingsGoals', (prev) =>
-      prev.map((g) => (g.id === id ? { ...g, currentAmount: Math.max(0, g.currentAmount + amount) } : g))
+      prev.map((g) => (g.id === id ? { ...g, currentAmount: Math.max(0, g.currentAmount + delta) } : g))
     );
-    notify(`Deposited ${sym}${amount}`);
+    notify(`Updated savings (${delta >= 0 ? '+' : ''}${sym}${delta})`);
   };
 
   const addTransaction = (e: React.FormEvent) => {
@@ -76,38 +111,127 @@ export const FinancePage: React.FC = () => {
     const amt = Number(tAmount);
     if (!tTitle.trim() || !amt || amt <= 0) return;
     update('transactions', (prev) => [
-      { id: uid('tx'), date: tDate, title: tTitle.trim(), amount: amt, type: tType, category: tCategory },
+      {
+        id: uid('tx'),
+        date: tDate,
+        title: tTitle.trim(),
+        amount: amt,
+        type: tType,
+        category: tCategory.trim() || 'Other',
+        ...(tRecurring ? { recurring: true } : {}),
+      },
       ...prev,
     ]);
     setTTitle('');
     setTAmount('');
+    setTRecurring(false);
     setTxModal(false);
-    notify('Entry logged');
+    notify(`${tType === 'income' ? 'Income' : 'Expense'} added`);
+  };
+
+  const duplicateForToday = (tx: (typeof state.transactions)[number]) => {
+    update('transactions', (prev) => [{ ...tx, id: uid('tx'), date: todayKey }, ...prev]);
+    notify(`Logged "${tx.title}" for today`);
+  };
+
+  const saveBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = bCat.trim().slice(0, 32);
+    const val = Number(bLimit);
+    if (!key || !Number.isFinite(val) || val <= 0) return;
+    const existing = state.settings.categoryBudgets ?? {};
+    if (!(key in existing) && Object.keys(existing).length >= 20) {
+      notify('Maximum of 20 category budgets reached');
+      return;
+    }
+    update('settings', (s) => ({
+      ...s,
+      categoryBudgets: { ...(s.categoryBudgets ?? {}), [key]: Math.round(val * 100) / 100 },
+    }));
+    setBudgetModal(false);
+    notify(`Monthly budget set for ${key}`);
+  };
+
+  const removeBudget = (key: string) => {
+    update('settings', (s) => {
+      const next = { ...(s.categoryBudgets ?? {}) };
+      delete next[key];
+      if (Object.keys(next).length === 0) {
+        const { categoryBudgets: _drop, ...rest } = s;
+        return rest;
+      }
+      return { ...s, categoryBudgets: next };
+    });
+  };
+
+  const exportCsv = () => {
+    downloadCSV(
+      `paila-finance-${todayKey}.csv`,
+      ['Date', 'Title', 'Type', 'Category', 'Amount', 'Recurring'],
+      visibleTx.map((t) => [t.date, t.title, t.type, t.category, t.amount, Boolean(t.recurring)])
+    );
+    notify('Finance ledger exported as CSV');
   };
 
   return (
     <div className="space-y-6 animate-fade-up">
       <SectionHeader
         overline="Calm Money Habits"
-        title="Personal Finance & Savings"
-        subtitle="Track meaningful savings goals alongside a simple income & expense ledger."
+        title="Finance & Savings"
+        subtitle="Track monthly budgets, recurring bills, and savings goals without overwhelm."
         action={
-          <>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={exportCsv} className="paila-btn-secondary !text-xs">
+              <Download className="w-3.5 h-3.5" /> CSV
+            </button>
             <button type="button" onClick={() => setSavModal(true)} className="paila-btn-secondary">
               <Plus className="w-4 h-4" /> Savings Goal
             </button>
             <button type="button" onClick={() => setTxModal(true)} className="paila-btn-primary">
-              <Plus className="w-4 h-4" /> Add Entry
+              <Plus className="w-4 h-4" /> Log Entry
             </button>
-          </>
+          </div>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Month Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMonthFilter('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+              monthFilter === 'all' ? 'bg-[#2F5541] text-[#F8F7F2]' : 'bg-[#F1EFE6] text-[#5A7263]'
+            }`}
+          >
+            All Months
+          </button>
+          {months.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMonthFilter(m)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums cursor-pointer ${
+                monthFilter === m ? 'bg-[#2F5541] text-[#F8F7F2]' : 'bg-[#F1EFE6] text-[#5A7263]'
+              }`}
+            >
+              {m === currentMonth ? `${m} (Now)` : m}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setBudgetModal(true)}
+          className="paila-btn-secondary !py-1.5 !px-3 !text-xs"
+        >
+          <Plus className="w-3.5 h-3.5" /> Set Budget
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           label="Total Saved"
           value={`${sym}${totalSaved.toLocaleString()}`}
-          sublabel={`${state.savingsGoals.length} active goals`}
           icon={<PiggyBank className="w-4 h-4" />}
           accent="forest"
         />
@@ -131,6 +255,46 @@ export const FinancePage: React.FC = () => {
         />
       </div>
 
+      {/* Monthly Category Budgets */}
+      {budgetEntries.length > 0 && (
+        <div className="paila-card p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#1E352B]">Monthly Budgets ({budgetMonth})</h2>
+              <p className="text-xs text-[#5A7263]">Spending caps by category.</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {budgetEntries.map((b) => (
+              <div key={b.cat} className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#1E352B]">{b.cat}</span>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[11px] font-semibold tabular-nums ${b.over ? 'text-[#B45646]' : 'text-[#5A7263]'}`}>
+                      {sym}{b.spent.toLocaleString()} / {sym}{b.limit.toLocaleString()}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeBudget(b.cat)}
+                      className="text-[#8A978F] hover:text-[#B45646] cursor-pointer"
+                      aria-label={`Remove ${b.cat} budget`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+                <ProgressBar value={b.pct} color={b.over ? '#B45646' : b.pct >= 80 ? '#B97C32' : '#2F5541'} />
+                {b.over && (
+                  <div className="text-[10px] font-semibold text-[#B45646]">
+                    Over budget by {sym}{(b.spent - b.limit).toLocaleString()}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Savings Goals */}
       <div>
         <h2 className="text-base font-bold text-[#1E352B] mb-3">Savings Goals</h2>
@@ -147,7 +311,13 @@ export const FinancePage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => update('savingsGoals', (prev) => prev.filter((x) => x.id !== g.id))}
+                    onClick={() => {
+                      const deleted = g;
+                      update('savingsGoals', (prev) => prev.filter((x) => x.id !== g.id));
+                      notify(`Deleted "${deleted.title}"`, () => {
+                        update('savingsGoals', (prev) => (prev.some((x) => x.id === deleted.id) ? prev : [...prev, deleted]));
+                      });
+                    }}
                     className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -188,7 +358,9 @@ export const FinancePage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="paila-card p-5">
           <h2 className="text-base font-bold text-[#1E352B] mb-1">Spending by Category</h2>
-          <p className="text-xs text-[#5A7263] mb-3">Logged expenses</p>
+          <p className="text-xs text-[#5A7263] mb-3">
+            {monthFilter === 'all' ? 'All logged expenses' : `Expenses in ${monthFilter}`}
+          </p>
           <div className="h-52 w-full">
             {catData.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-[#6B7E72]">
@@ -208,14 +380,23 @@ export const FinancePage: React.FC = () => {
         </div>
 
         <div className="paila-card p-5 lg:col-span-2">
-          <h2 className="text-base font-bold text-[#1E352B] mb-3">Recent Ledger</h2>
+          <h2 className="text-base font-bold text-[#1E352B] mb-3">
+            Ledger {monthFilter === 'all' ? '' : `(${monthFilter})`}
+          </h2>
           <div className="divide-y divide-[#F0EEE6]">
-            {[...state.transactions]
+            {[...visibleTx]
               .sort((a, b) => b.date.localeCompare(a.date))
               .map((tx) => (
                 <div key={tx.id} className="py-2.5 flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-semibold text-[#1E352B]">{tx.title}</div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-[#1E352B]">{tx.title}</span>
+                      {tx.recurring && (
+                        <Badge tone="water">
+                          <Repeat className="w-2.5 h-2.5" /> Monthly
+                        </Badge>
+                      )}
+                    </div>
                     <div className="text-xs text-[#5A7263]">
                       {tx.category} · {formatShortDate(tx.date)}
                     </div>
@@ -228,9 +409,26 @@ export const FinancePage: React.FC = () => {
                     >
                       {tx.type === 'income' ? '+' : '−'}{sym}{tx.amount.toLocaleString()}
                     </span>
+                    {tx.recurring && (
+                      <button
+                        type="button"
+                        onClick={() => duplicateForToday(tx)}
+                        className="p-1 text-[#5A7263] hover:text-[#2F5541] cursor-pointer"
+                        title="Log this recurring entry for today"
+                        aria-label={`Duplicate ${tx.title} for today`}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => update('transactions', (prev) => prev.filter((x) => x.id !== tx.id))}
+                      onClick={() => {
+                        const deleted = tx;
+                        update('transactions', (prev) => prev.filter((x) => x.id !== tx.id));
+                        notify(`Deleted "${deleted.title}"`, () => {
+                          update('transactions', (prev) => (prev.some((x) => x.id === deleted.id) ? prev : [deleted, ...prev]));
+                        });
+                      }}
                       className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -312,9 +510,49 @@ export const FinancePage: React.FC = () => {
               <input type="date" className="paila-input" value={tDate} onChange={(e) => setTDate(e.target.value)} />
             </div>
           </div>
+          <label className="flex items-center gap-2 text-xs text-[#1E352B] font-medium cursor-pointer">
+            <input
+              type="checkbox"
+              checked={tRecurring}
+              onChange={(e) => setTRecurring(e.target.checked)}
+              className="accent-[#2F5541]"
+            />
+            Mark as recurring monthly bill / income
+          </label>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setTxModal(false)} className="paila-btn-secondary">Cancel</button>
             <button type="submit" className="paila-btn-primary">Save Entry</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={budgetModal} onClose={() => setBudgetModal(false)} title="Set Monthly Category Budget">
+        <form onSubmit={saveBudget} className="space-y-3.5">
+          <div>
+            <label className="paila-label">Category</label>
+            <input
+              className="paila-input"
+              required
+              placeholder="e.g., Food, Rent, Social, Learning"
+              value={bCat}
+              onChange={(e) => setBCat(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="paila-label">Monthly Limit ({sym})</label>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              className="paila-input"
+              value={bLimit}
+              onChange={(e) => setBLimit(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setBudgetModal(false)} className="paila-btn-secondary">Cancel</button>
+            <button type="submit" className="paila-btn-primary">Save Budget</button>
           </div>
         </form>
       </Modal>

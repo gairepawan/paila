@@ -1,20 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Clock, Download, Globe, Moon, RefreshCw, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
+import { Bell, Clock, Download, Globe, KeyRound, MailCheck, Moon, RefreshCw, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
 import { usePaila } from '../store/usePailaStore';
 import { useClock } from '../hooks/useClock';
-import { formatClockTime, formatFriendlyDate } from '../utils/dates';
+import { COMMON_TIMEZONES, formatClockTime, formatFriendlyDate, getSyncedNow } from '../utils/dates';
+import { downloadCSV } from '../utils/csv';
 import { SectionHeader } from '../components/UI';
 import { PailaLogoMark } from '../components/PailaLogo';
 
 export const SettingsPage: React.FC = () => {
   const {
     state,
+    user,
     theme,
     setTheme,
     language,
     setLanguage,
     update,
     sendNtfyNotification,
+    sendVerificationEmail,
+    refreshAuthUser,
+    changePassword,
+    deleteAccount,
     exportBackup,
     importBackup,
     resetToDemo,
@@ -27,6 +33,16 @@ export const SettingsPage: React.FC = () => {
   const [phoneDraft, setPhoneDraft] = useState(state.settings.phoneNumber ?? '');
   const [ntfyDraft, setNtfyDraft] = useState(state.settings.ntfyTopic ?? '');
   const [sendingTest, setSendingTest] = useState(false);
+
+  // Account security states
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [delPw, setDelPw] = useState('');
+  const [delOpen, setDelOpen] = useState(false);
+  const [delErr, setDelErr] = useState('');
+  const [delBusy, setDelBusy] = useState(false);
 
   useEffect(() => {
     setPhoneDraft(state.settings.phoneNumber ?? '');
@@ -132,47 +148,108 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[#2F5541] shrink-0 mt-0.5" />
-                <div>
-                  <div className="text-xs font-semibold text-[#1E352B] flex flex-wrap items-center gap-2">
-                    <span>Date &amp; Time</span>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        timeSource === 'online'
-                          ? 'bg-[#DCE6C1]/60 text-[#2F5541]'
-                          : 'bg-[#ECEAE1] text-[#5A7263]'
+            <div className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2.5">
+                  <Clock className="w-4 h-4 text-[#2F5541] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-semibold text-[#1E352B] flex flex-wrap items-center gap-2">
+                      <span>Date &amp; Time</span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          timeSource === 'online'
+                            ? 'bg-[#DCE6C1]/60 text-[#2F5541]'
+                            : 'bg-[#ECEAE1] text-[#5A7263]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            timeSource === 'online' ? 'bg-[#2F5541]' : 'bg-[#8A9A8F]'
+                          }`}
+                        />
+                        {timeSource === 'online' ? 'Online synced' : 'Device clock'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#5A7263] mt-0.5 tabular-nums">
+                      {formatFriendlyDate(now)} · {formatClockTime(now)}
+                      {lastSyncedAt
+                        ? ` · Synced ${formatClockTime(new Date(lastSyncedAt))}`
+                        : ' · Syncs automatically when online'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await refreshTime();
+                    notify(ok ? 'Time synced online!' : 'Offline — using device clock');
+                  }}
+                  disabled={syncing}
+                  className="paila-btn-secondary !py-1.5 !px-3 text-xs shrink-0 self-start sm:self-center disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                  {syncing ? 'Syncing...' : 'Sync now'}
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-[#E3E1D7]/70">
+                <label className="flex items-center justify-between sm:justify-start gap-2">
+                  <span className="text-[11px] font-semibold text-[#5A7263]">Time Zone</span>
+                  <select
+                    className="paila-input !py-1.5 !text-xs w-52 sm:w-56"
+                    value={state.settings.timezone ?? ''}
+                    onChange={(e) => {
+                      const nextTz = e.target.value;
+                      update('settings', (s) => {
+                        if (!nextTz) {
+                          const { timezone: _drop, ...rest } = s;
+                          return rest;
+                        }
+                        return { ...s, timezone: nextTz };
+                      });
+                      notify(nextTz ? `Time zone set to ${nextTz}` : 'Time zone set to Auto (device)');
+                    }}
+                  >
+                    {COMMON_TIMEZONES.map((tz) => (
+                      <option key={tz.value || 'auto'} value={tz.value}>
+                        {tz.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex items-center justify-between sm:justify-end gap-2">
+                  <span className="text-[11px] font-semibold text-[#5A7263]">Clock Format</span>
+                  <div className="inline-flex rounded-lg bg-[#E7E4D8] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        update('settings', (s) => ({ ...s, timeFormat: '12h' }));
+                        notify('Clock switched to 12-hour format');
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        (state.settings.timeFormat ?? '12h') === '12h'
+                          ? 'bg-white text-[#1E352B] shadow-xs'
+                          : 'text-[#5A7263]'
                       }`}
                     >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          timeSource === 'online' ? 'bg-[#2F5541]' : 'bg-[#8A9A8F]'
-                        }`}
-                      />
-                      {timeSource === 'online' ? 'Online synced' : 'Device clock'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[#5A7263] mt-0.5 tabular-nums">
-                    {formatFriendlyDate(now)} · {formatClockTime(now)}
-                    {lastSyncedAt
-                      ? ` · Synced ${formatClockTime(new Date(lastSyncedAt))}`
-                      : ' · Syncs automatically when online'}
+                      12h
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        update('settings', (s) => ({ ...s, timeFormat: '24h' }));
+                        notify('Clock switched to 24-hour format');
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        state.settings.timeFormat === '24h'
+                          ? 'bg-[#2F5541] text-[#F8F7F2] shadow-xs'
+                          : 'text-[#5A7263]'
+                      }`}
+                    >
+                      24h
+                    </button>
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await refreshTime();
-                  notify(ok ? 'Time synced online!' : 'Offline — using device clock');
-                }}
-                disabled={syncing}
-                className="paila-btn-secondary !py-1.5 !px-3 text-xs shrink-0 self-start sm:self-center disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                {syncing ? 'Syncing...' : 'Sync now'}
-              </button>
             </div>
           </div>
 
@@ -376,6 +453,63 @@ export const SettingsPage: React.FC = () => {
             </div>
             {importError && <p className="text-xs text-[#B45646] font-medium">{importError}</p>}
 
+            <div className="pt-2 space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5A7263]">
+                Spreadsheet Exports (CSV)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="paila-btn-secondary !py-1.5 !px-3 !text-xs"
+                  onClick={() => {
+                    const day = getSyncedNow().toISOString().slice(0, 10);
+                    downloadCSV(
+                      `paila-finance-${day}.csv`,
+                      ['Date', 'Title', 'Type', 'Category', 'Amount', 'Recurring'],
+                      state.transactions.map((t) => [t.date, t.title, t.type, t.category, t.amount, Boolean(t.recurring)])
+                    );
+                    notify('Finance exported as CSV');
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" /> Finance CSV
+                </button>
+                <button
+                  type="button"
+                  className="paila-btn-secondary !py-1.5 !px-3 !text-xs"
+                  onClick={() => {
+                    const day = getSyncedNow().toISOString().slice(0, 10);
+                    downloadCSV(
+                      `paila-gym-${day}.csv`,
+                      ['Date', 'Workout', 'Type', 'Duration (min)', 'Exercise', 'Sets', 'Reps', 'Weight', 'PR'],
+                      state.workouts.flatMap((w) =>
+                        w.exercises.length
+                          ? w.exercises.map((e) => [w.date, w.title, w.type, w.durationMinutes, e.name, e.sets, e.reps, e.weight, Boolean(e.isPR)])
+                          : [[w.date, w.title, w.type, w.durationMinutes, '', '', '', '', false]]
+                      )
+                    );
+                    notify('Workouts exported as CSV');
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" /> Gym CSV
+                </button>
+                <button
+                  type="button"
+                  className="paila-btn-secondary !py-1.5 !px-3 !text-xs"
+                  onClick={() => {
+                    const day = getSyncedNow().toISOString().slice(0, 10);
+                    downloadCSV(
+                      `paila-jobs-${day}.csv`,
+                      ['Company', 'Role', 'Location', 'Status', 'Applied Date', 'Follow-Up Date', 'Salary', 'URL', 'Notes'],
+                      state.jobs.map((j) => [j.company, j.role, j.location, j.status, j.appliedDate, j.followUpDate, j.salary, j.url, j.notes])
+                    );
+                    notify('Job applications exported as CSV');
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" /> Jobs CSV
+                </button>
+              </div>
+            </div>
+
             <div className="pt-3 flex flex-wrap gap-2.5">
               <button
                 type="button"
@@ -401,6 +535,161 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Account Security (Signed-in only) */}
+          {user && (
+            <div className="pt-4 border-t border-[#ECEAE1] space-y-4">
+              <div>
+                <h2 className="text-base font-bold text-[#1E352B]">Account Security</h2>
+                <p className="text-xs text-[#5A7263] mt-0.5">
+                  Signed in as <strong>{user.email}</strong>.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#1E352B] flex items-center gap-2">
+                  <MailCheck className={`w-4 h-4 ${user.emailVerified ? 'text-[#2F5541]' : 'text-[#B97C32]'}`} />
+                  Email status: {user.emailVerified ? 'Verified' : 'Not verified yet'}
+                </span>
+                {!user.emailVerified && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void sendVerificationEmail()}
+                      className="paila-btn-secondary !py-1.5 !px-3 !text-xs"
+                    >
+                      Resend email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const verified = await refreshAuthUser();
+                        notify(verified ? 'Email verified!' : 'Still not verified — check your inbox');
+                      }}
+                      className="paila-btn-primary !py-1.5 !px-3 !text-xs"
+                    >
+                      I&apos;ve verified
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPwMsg(null);
+                  setPwBusy(true);
+                  const res = await changePassword(curPw, newPw);
+                  setPwBusy(false);
+                  if (res.ok) {
+                    setCurPw('');
+                    setNewPw('');
+                    setPwMsg({ ok: true, text: 'Password updated.' });
+                  } else {
+                    setPwMsg({ ok: false, text: res.error ?? 'Could not update password.' });
+                  }
+                }}
+                className="p-3.5 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] space-y-2.5"
+              >
+                <div className="text-xs font-semibold text-[#1E352B] flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-[#2F5541]" /> Change Password
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="password"
+                    required
+                    placeholder="Current password"
+                    value={curPw}
+                    onChange={(e) => setCurPw(e.target.value)}
+                    className="paila-input !py-2 !text-xs"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="New password (6+ chars)"
+                    value={newPw}
+                    onChange={(e) => setNewPw(e.target.value)}
+                    className="paila-input !py-2 !text-xs"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="submit" disabled={pwBusy} className="paila-btn-secondary !py-1.5 !px-3 !text-xs disabled:opacity-60">
+                    {pwBusy ? 'Updating...' : 'Update Password'}
+                  </button>
+                  {pwMsg && (
+                    <span className={`text-[11px] font-medium ${pwMsg.ok ? 'text-[#2F5541]' : 'text-[#B45646]'}`}>
+                      {pwMsg.text}
+                    </span>
+                  )}
+                </div>
+              </form>
+
+              <div className="p-3.5 rounded-xl border border-[#ECCDC7] bg-[#FBECE9]/60 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-[#A24637]">Delete Account</div>
+                    <div className="text-[11px] text-[#7D4036]">
+                      Permanently removes your login and all synced Paila data.
+                    </div>
+                  </div>
+                  {!delOpen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDelOpen(true);
+                        setDelErr('');
+                        setDelPw('');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#D99B90] bg-white text-[#A24637] text-xs font-semibold hover:bg-[#F7DFDA] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete Account
+                    </button>
+                  )}
+                </div>
+                {delOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setDelErr('');
+                      setDelBusy(true);
+                      const res = await deleteAccount(delPw);
+                      setDelBusy(false);
+                      if (!res.ok) setDelErr(res.error ?? 'Could not delete account.');
+                      else setDelOpen(false);
+                    }}
+                    className="space-y-2 pt-2 border-t border-[#ECCDC7]"
+                  >
+                    <input
+                      type="password"
+                      required
+                      placeholder="Confirm your current password to delete"
+                      value={delPw}
+                      onChange={(e) => setDelPw(e.target.value)}
+                      className="paila-input !py-2 !text-xs bg-white"
+                    />
+                    {delErr && <p className="text-[11px] text-[#A24637] font-medium">{delErr}</p>}
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={delBusy}
+                        className="px-3 py-1.5 rounded-xl bg-[#A24637] text-white text-xs font-semibold hover:bg-[#8A382B] disabled:opacity-60 cursor-pointer"
+                      >
+                        {delBusy ? 'Deleting...' : 'Permanently Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDelOpen(false)}
+                        className="paila-btn-secondary !py-1.5 !px-3 !text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Brand Card + iPhone Install Guide */}

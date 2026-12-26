@@ -287,7 +287,15 @@ export const MusicPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => update('musicPieces', (prev) => prev.filter((x) => x.id !== p.id))}
+                        onClick={() => {
+                          const deleted = p;
+                          update('musicPieces', (prev) => prev.filter((x) => x.id !== p.id));
+                          notify(`Deleted "${deleted.title}"`, () => {
+                            update('musicPieces', (prev) =>
+                              prev.some((x) => x.id === deleted.id) ? prev : [deleted, ...prev]
+                            );
+                          });
+                        }}
                         className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
                         aria-label="Delete piece"
                       >
