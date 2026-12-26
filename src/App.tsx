@@ -376,7 +376,7 @@ const AppShell: React.FC = () => {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
         {/* Mobile Top Header */}
-        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 bg-[#F8F7F2]/90 backdrop-blur-md border-b border-[#E3E1D7]">
+        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] bg-[#F8F7F2]/90 backdrop-blur-md border-b border-[#E3E1D7]">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}

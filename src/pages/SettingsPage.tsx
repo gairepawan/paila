@@ -357,28 +357,42 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Brand Identity Card */}
-        <div className="paila-card !bg-[#FAF9F4] p-7 flex flex-col items-center text-center justify-center">
-          <PailaLogoMark size={76} className="rounded-[20px] shadow-sm" />
-          <div className="text-[36px] font-bold tracking-[-0.035em] text-[#1E352B] mt-3 leading-none">
-            Paila.
+        {/* Right Column: Brand Card + iPhone Install Guide */}
+        <div className="space-y-5">
+          <div className="paila-card !bg-[#FAF9F4] p-7 flex flex-col items-center text-center justify-center">
+            <PailaLogoMark size={76} className="rounded-[20px] shadow-sm" />
+            <div className="text-[36px] font-bold tracking-[-0.035em] text-[#1E352B] mt-3 leading-none">
+              Paila.
+            </div>
+            <div className="font-nepali text-sm font-medium text-[#5A7263] mt-1">पाइला</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5A7263] mt-4">
+              Your Personal Life Companion
+            </div>
+            <div className="text-xl font-bold tracking-[-0.02em] text-[#1E352B] mt-2 leading-snug">
+              Small steps. A meaningful life.
+            </div>
+            <p className="text-xs text-[#596B61] mt-1.5">
+              One life. One journey. One step at a time.
+            </p>
+            <div className="w-full h-px bg-[#DFDED4] my-5" />
+            <div className="font-nepali text-sm font-semibold text-[#2A4738]">
+              हरेक पाइला, नयाँ सम्भावना।
+            </div>
+            <div className="text-xs italic text-[#66786D] mt-1">
+              Every step, a new possibility.
+            </div>
           </div>
-          <div className="font-nepali text-sm font-medium text-[#5A7263] mt-1">पाइला</div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5A7263] mt-4">
-            Your Personal Life Companion
-          </div>
-          <div className="text-xl font-bold tracking-[-0.02em] text-[#1E352B] mt-2 leading-snug">
-            Small steps. A meaningful life.
-          </div>
-          <p className="text-xs text-[#596B61] mt-1.5">
-            One life. One journey. One step at a time.
-          </p>
-          <div className="w-full h-px bg-[#DFDED4] my-5" />
-          <div className="font-nepali text-sm font-semibold text-[#2A4738]">
-            हरेक पाइला, नयाँ सम्भावना।
-          </div>
-          <div className="text-xs italic text-[#66786D] mt-1">
-            Every step, a new possibility.
+
+          <div className="paila-card p-5 space-y-2.5">
+            <h2 className="text-sm font-bold text-[#1E352B]">Save to iPhone Home Screen</h2>
+            <ol className="text-xs text-[#5A7263] space-y-1.5 list-decimal list-inside leading-relaxed">
+              <li>Open <strong>gairepawan.github.io/paila</strong> in <strong>Safari</strong>.</li>
+              <li>Tap the <strong>Share</strong> icon (square with arrow up).</li>
+              <li>Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
+            </ol>
+            <p className="text-[11px] text-[#6B7E72]">
+              Paila launches full-screen with its own green stepping-leaves icon and works offline.
+            </p>
           </div>
         </div>
       </div>

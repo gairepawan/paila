@@ -13,7 +13,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['paila-icon.svg'],
+      includeAssets: ['paila-icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
       manifest: false, // Using public/manifest.webmanifest with relative paths
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,webmanifest}'],
