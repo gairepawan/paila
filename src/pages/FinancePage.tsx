@@ -1,19 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PiggyBank, Plus, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip, CartesianGrid } from 'recharts';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, Modal, ProgressBar, SectionHeader, StatCard } from '../components/UI';
-import { formatShortDate, offsetDate, toISODate, uid } from '../utils/dates';
+import { formatShortDate, offsetDate, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 export const FinancePage: React.FC = () => {
   const { state, update, notify } = usePaila();
+  const { now, todayKey } = useClock();
   const sym = state.settings.currencySymbol || '$';
 
   const [savModal, setSavModal] = useState(false);
   const [sTitle, setSTitle] = useState('');
   const [sCurrent, setSCurrent] = useState(0);
   const [sTarget, setSTarget] = useState(1000);
-  const [sDate, setSDate] = useState(offsetDate(120));
+  const [sDate, setSDate] = useState(() => offsetDate(120, now));
   const [sCat, setSCat] = useState('Savings');
 
   const [txModal, setTxModal] = useState(false);
@@ -21,7 +23,15 @@ export const FinancePage: React.FC = () => {
   const [tAmount, setTAmount] = useState('');
   const [tType, setTType] = useState<'income' | 'expense'>('expense');
   const [tCategory, setTCategory] = useState('Food');
-  const [tDate, setTDate] = useState(toISODate());
+  const [tDate, setTDate] = useState(todayKey);
+
+  useEffect(() => {
+    if (!savModal) setSDate(offsetDate(120, now));
+  }, [todayKey, savModal, now]);
+
+  useEffect(() => {
+    if (!txModal) setTDate(todayKey);
+  }, [todayKey, txModal]);
 
   const totalIncome = state.transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const totalExpenses = state.transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);

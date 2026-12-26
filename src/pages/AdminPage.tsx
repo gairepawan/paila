@@ -38,6 +38,7 @@ import {
   OperationType,
 } from '../firebase';
 import { Announcement, PailaState } from '../types/paila';
+import { getSyncedNow } from '../utils/dates';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, Modal, SectionHeader, StatCard } from '../components/UI';
 
@@ -77,7 +78,7 @@ function formatRelative(iso?: string): string {
   if (!iso) return '—';
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return '—';
-  const diffMin = Math.floor((Date.now() - t) / 60000);
+  const diffMin = Math.floor((getSyncedNow().getTime() - t) / 60000);
   if (diffMin < 1) return 'Just now';
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
@@ -143,7 +144,7 @@ export const AdminPage: React.FC = () => {
   }, [authorized, loadWorkspaces]);
 
   const stats = useMemo(() => {
-    const now = Date.now();
+    const now = getSyncedNow().getTime();
     const active24h = records.filter((r) => {
       const t = r.updatedAt ? Date.parse(r.updatedAt) : NaN;
       return !Number.isNaN(t) && now - t <= 86400000;
@@ -202,8 +203,9 @@ export const AdminPage: React.FC = () => {
   };
 
   const exportSnapshot = () => {
+    const nowIso = getSyncedNow().toISOString();
     const payload = {
-      exportedAt: new Date().toISOString(),
+      exportedAt: nowIso,
       workspaceCount: records.length,
       workspaces: records,
     };
@@ -211,7 +213,7 @@ export const AdminPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `paila-admin-snapshot-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `paila-admin-snapshot-${nowIso.slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify('Admin snapshot exported');

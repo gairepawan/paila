@@ -5,11 +5,13 @@ import { Workout, WorkoutExercise } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, ProgressBar, SectionHeader, StatCard } from '../components/UI';
 import { formatShortDate, formatWeekdayShort, lastNDays, toISODate, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 const WORKOUT_TYPES: Workout['type'][] = ['Push', 'Pull', 'Legs', 'Full Body', 'Cardio', 'Core'];
 
 export const GymPage: React.FC = () => {
   const { state, update, notify } = usePaila();
+  const { now } = useClock();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Workout | null>(null);
   const [title, setTitle] = useState('');
@@ -21,7 +23,7 @@ export const GymPage: React.FC = () => {
     { id: uid('ex'), name: '', sets: 3, reps: '10', weight: '', isPR: false },
   ]);
 
-  const last7 = lastNDays(7);
+  const last7 = lastNDays(7, now);
   const weekWorkouts = state.workouts.filter((w) => last7.includes(w.date));
   const totalMinutes = weekWorkouts.reduce((acc, w) => acc + w.durationMinutes, 0);
   const prCount = state.workouts.reduce(

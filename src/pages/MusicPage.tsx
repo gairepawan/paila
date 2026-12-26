@@ -5,9 +5,11 @@ import { MusicPiece } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, ProgressBar, SectionHeader } from '../components/UI';
 import { formatShortDate, formatWeekdayShort, lastNDays, toISODate, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 export const MusicPage: React.FC = () => {
   const { state, update, notify } = usePaila();
+  const { now } = useClock();
 
   // Practice Timer
   const [seconds, setSeconds] = useState(0);
@@ -143,7 +145,7 @@ export const MusicPage: React.FC = () => {
     notify('Practice session logged');
   };
 
-  const last7 = lastNDays(7);
+  const last7 = lastNDays(7, now);
   const weekMinutes = state.practiceSessions
     .filter((s) => last7.includes(s.date))
     .reduce((sum, s) => sum + s.minutes, 0);

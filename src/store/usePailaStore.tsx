@@ -13,7 +13,7 @@ import { doc, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, isAdminEmail, isAdminUser, OperationType } from '../firebase';
 import { Announcement, AppLanguage, AppTheme, PailaState, Reminder, UserSettings } from '../types/paila';
 import { AuthMode } from '../components/AuthModal';
-import { advanceRecurrenceDate, uid } from '../utils/dates';
+import { advanceRecurrenceDate, getSyncedNow, uid } from '../utils/dates';
 import { createEmptyState, createSeedState } from './seedData';
 
 const UI_THEME_KEY = 'paila_ui_theme_v1';
@@ -218,7 +218,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         settings: sanitizeSettings(next.settings),
         ownerId: uidStr,
         version: 1,
-        updatedAt: new Date().toISOString(),
+        updatedAt: getSyncedNow().toISOString(),
       });
       setSyncStatus('synced');
     } catch (err) {
@@ -526,7 +526,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         message: draft.message.trim().slice(0, 280),
         tone: draft.tone,
         active: draft.active && draft.message.trim().length > 0,
-        updatedAt: new Date().toISOString(),
+        updatedAt: getSyncedNow().toISOString(),
         updatedBy: 'admin',
       };
       try {
@@ -570,7 +570,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `paila-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `paila-backup-${getSyncedNow().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify('Backup exported as JSON');

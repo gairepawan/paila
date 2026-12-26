@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Clock, ExternalLink, GraduationCap, Plus, Trash2 } from 'lucide-react';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, ProgressBar, SectionHeader } from '../components/UI';
 import { formatShortDate, offsetDate, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 export const LearningPage: React.FC = () => {
   const { state, update, notify } = usePaila();
+  const { now, todayKey } = useClock();
   const [modalOpen, setModalOpen] = useState(false);
 
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
   const [category, setCategory] = useState('Cybersecurity');
-  const [targetDate, setTargetDate] = useState(offsetDate(60));
+  const [targetDate, setTargetDate] = useState(() => offsetDate(60, now));
   const [resourceUrl, setResourceUrl] = useState('');
   const [modulesText, setModulesText] = useState('');
   const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (!modalOpen) setTargetDate(offsetDate(60, now));
+  }, [todayKey, modalOpen, now]);
 
   const addTrack = (e: React.FormEvent) => {
     e.preventDefault();

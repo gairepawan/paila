@@ -4,6 +4,7 @@ import { JournalEntry } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, SectionHeader } from '../components/UI';
 import { formatShortDate, lastNDays, toISODate, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 const MOODS = [
   { val: 1, label: 'Low' },
@@ -15,6 +16,7 @@ const MOODS = [
 
 export const JournalPage: React.FC = () => {
   const { state, update, notify } = usePaila();
+  const { now, todayKey } = useClock();
   const [filterKind, setFilterKind] = useState<'all' | 'daily' | 'weekly'>('all');
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -32,7 +34,7 @@ export const JournalPage: React.FC = () => {
 
   // Live 7-day weekly life summary
   const summary = useMemo(() => {
-    const last7 = lastNDays(7);
+    const last7 = lastNDays(7, now);
     const habitChecks = state.habits.reduce(
       (sum, h) => sum + last7.filter((d) => h.completedDates.includes(d)).length,
       0
@@ -51,9 +53,9 @@ export const JournalPage: React.FC = () => {
       ? (moodLogs.reduce((s, l) => s + l.mood, 0) / moodLogs.length).toFixed(1)
       : '—';
     return { habitChecks, workouts, musicMins, jobsApplied, avgSleep, avgMood };
-  }, [state]);
+  }, [state, now]);
 
-  const summaryText = `Paila Weekly Recap (${toISODate()}): ${summary.habitChecks} habit checks · ${summary.workouts} workouts · ${summary.musicMins} min music · ${summary.jobsApplied} jobs applied · ${summary.avgSleep}h avg sleep · ${summary.avgMood}/5 avg mood.`;
+  const summaryText = `Paila Weekly Recap (${todayKey}): ${summary.habitChecks} habit checks · ${summary.workouts} workouts · ${summary.musicMins} min music · ${summary.jobsApplied} jobs applied · ${summary.avgSleep}h avg sleep · ${summary.avgMood}/5 avg mood.`;
 
   const openNew = (k: JournalEntry['kind']) => {
     setEditing(null);
