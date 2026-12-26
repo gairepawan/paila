@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Clock, ExternalLink, GraduationCap, Plus, Trash2 } from 'lucide-react';
+import { Check, Clock, ExternalLink, GraduationCap, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, ProgressBar, SectionHeader } from '../components/UI';
 import { formatShortDate, offsetDate, uid } from '../utils/dates';
@@ -17,6 +17,52 @@ export const LearningPage: React.FC = () => {
   const [resourceUrl, setResourceUrl] = useState('');
   const [modulesText, setModulesText] = useState('');
   const [notes, setNotes] = useState('');
+
+  // Focus / Pomodoro timer
+  const [focusPreset, setFocusPreset] = useState(25);
+  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
+  const [focusRunning, setFocusRunning] = useState(false);
+  const [elapsedFocusSec, setElapsedFocusSec] = useState(0);
+  const [selectedTrackId, setSelectedTrackId] = useState('');
+
+  const activeTrackId =
+    selectedTrackId && state.learningTracks.some((t) => t.id === selectedTrackId)
+      ? selectedTrackId
+      : state.learningTracks[0]?.id ?? '';
+
+  useEffect(() => {
+    if (!focusRunning) return;
+    const id = window.setInterval(() => {
+      setElapsedFocusSec((e) => e + 1);
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setFocusRunning(false);
+          notify('Focus session complete! Log your hours below.');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [focusRunning, notify]);
+
+  const setPreset = (mins: number) => {
+    setFocusRunning(false);
+    setFocusPreset(mins);
+    setSecondsLeft(mins * 60);
+    setElapsedFocusSec(0);
+  };
+
+  const logFocusToTrack = () => {
+    if (!activeTrackId) return;
+    const mins = Math.max(1, Math.round((elapsedFocusSec || (focusPreset * 60 - secondsLeft)) / 60));
+    const hrs = Number((mins / 60).toFixed(2));
+    update('learningTracks', (prev) =>
+      prev.map((t) => (t.id === activeTrackId ? { ...t, hoursLogged: Number((t.hoursLogged + hrs).toFixed(2)) } : t))
+    );
+    notify(`Logged ${mins} min (${hrs}h) to study track`);
+    setPreset(focusPreset);
+  };
 
   useEffect(() => {
     if (!modalOpen) setTargetDate(offsetDate(60, now));
@@ -65,10 +111,22 @@ export const LearningPage: React.FC = () => {
 
   const logHour = (trackId: string, hrs: number) => {
     update('learningTracks', (prev) =>
-      prev.map((t) => (t.id === trackId ? { ...t, hoursLogged: Number((t.hoursLogged + hrs).toFixed(1)) } : t))
+      prev.map((t) => (t.id === trackId ? { ...t, hoursLogged: Number((t.hoursLogged + hrs).toFixed(2)) } : t))
     );
     notify(`+${hrs}h study time logged`);
   };
+
+  const deleteTrack = (trackId: string) => {
+    const deleted = state.learningTracks.find((t) => t.id === trackId);
+    if (!deleted) return;
+    update('learningTracks', (prev) => prev.filter((x) => x.id !== trackId));
+    notify(`Deleted "${deleted.title}"`, () => {
+      update('learningTracks', (prev) => (prev.some((x) => x.id === deleted.id) ? prev : [deleted, ...prev]));
+    });
+  };
+
+  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+  const ss = String(secondsLeft % 60).padStart(2, '0');
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -82,6 +140,70 @@ export const LearningPage: React.FC = () => {
           </button>
         }
       />
+
+      {/* Calm Focus / Pomodoro Timer */}
+      <div className="rounded-2xl bg-[#2F5541] text-[#F8F7F2] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+        <div className="space-y-1">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#DCE6C1]">
+            Focus / Pomodoro Timer
+          </div>
+          <div className="flex items-baseline gap-3">
+            <span className="text-4xl font-bold tabular-nums tracking-tight">{mm}:{ss}</span>
+            <div className="flex gap-1.5">
+              {[25, 50, 5].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setPreset(mins)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    focusPreset === mins ? 'bg-[#DCE6C1] text-[#1E352B]' : 'bg-white/15 text-[#F8F7F2]'
+                  }`}
+                >
+                  {mins === 5 ? '5m Break' : `${mins}m`}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {state.learningTracks.length > 0 && (
+            <select
+              className="rounded-xl bg-white/12 border border-white/20 text-[#F8F7F2] text-xs px-3 py-2 outline-none"
+              value={activeTrackId}
+              onChange={(e) => setSelectedTrackId(e.target.value)}
+            >
+              {state.learningTracks.map((t) => (
+                <option key={t.id} value={t.id} className="text-[#1E352B]">{t.title}</option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => setFocusRunning((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#DCE6C1] text-[#1E352B] text-xs font-bold hover:bg-[#E7EED3] cursor-pointer"
+          >
+            {focusRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {focusRunning ? 'Pause' : 'Start'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPreset(focusPreset)}
+            className="p-2 rounded-xl bg-white/12 hover:bg-white/20 text-[#F8F7F2] cursor-pointer"
+            aria-label="Reset focus timer"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+          {state.learningTracks.length > 0 && (elapsedFocusSec >= 60 || secondsLeft === 0) && (
+            <button
+              type="button"
+              onClick={logFocusToTrack}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" /> Log to Track
+            </button>
+          )}
+        </div>
+      </div>
 
       {state.learningTracks.length === 0 ? (
         <EmptyState
@@ -126,7 +248,7 @@ export const LearningPage: React.FC = () => {
                     )}
                     <button
                       type="button"
-                      onClick={() => update('learningTracks', (prev) => prev.filter((x) => x.id !== t.id))}
+                      onClick={() => deleteTrack(t.id)}
                       className="p-1.5 rounded-lg text-[#8A978F] hover:text-[#B45646] cursor-pointer"
                       aria-label="Delete track"
                     >
@@ -200,12 +322,12 @@ export const LearningPage: React.FC = () => {
         <form onSubmit={addTrack} className="space-y-3.5">
           <div>
             <label className="paila-label">Title</label>
-            <input className="paila-input" required placeholder="e.g., CompTIA Security+" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input className="paila-input" required value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="paila-label">Provider</label>
-              <input className="paila-input" placeholder="Coursera / Docs" value={provider} onChange={(e) => setProvider(e.target.value)} />
+              <input className="paila-input" placeholder="CompTIA, Coursera..." value={provider} onChange={(e) => setProvider(e.target.value)} />
             </div>
             <div>
               <label className="paila-label">Category</label>
@@ -217,12 +339,12 @@ export const LearningPage: React.FC = () => {
             </div>
             <div>
               <label className="paila-label">Resource URL</label>
-              <input className="paila-input" placeholder="https://..." value={resourceUrl} onChange={(e) => setResourceUrl(e.target.value)} />
+              <input type="url" className="paila-input" value={resourceUrl} onChange={(e) => setResourceUrl(e.target.value)} />
             </div>
           </div>
           <div>
             <label className="paila-label">Modules / Syllabus (one per line)</label>
-            <textarea className="paila-input min-h-[88px]" value={modulesText} onChange={(e) => setModulesText(e.target.value)} />
+            <textarea className="paila-textarea" value={modulesText} onChange={(e) => setModulesText(e.target.value)} />
           </div>
           <div>
             <label className="paila-label">Notes</label>
@@ -230,7 +352,7 @@ export const LearningPage: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModalOpen(false)} className="paila-btn-secondary">Cancel</button>
-            <button type="submit" className="paila-btn-primary">Add Track</button>
+            <button type="submit" className="paila-btn-primary">Create Track</button>
           </div>
         </form>
       </Modal>

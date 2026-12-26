@@ -1,0 +1,10 @@
+name = "paila-reminder-notifier"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+FIRESTORE_PROJECT_ID = "starlit-century-33zd3"
+FIRESTORE_DATABASE_ID = "paila-db"

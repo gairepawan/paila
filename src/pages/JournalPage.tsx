@@ -283,7 +283,15 @@ export const JournalPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => update('journalEntries', (prev) => prev.filter((x) => x.id !== entry.id))}
+                      onClick={() => {
+                        const deleted = entry;
+                        update('journalEntries', (prev) => prev.filter((x) => x.id !== entry.id));
+                        notify('Journal entry deleted', () => {
+                          update('journalEntries', (prev) =>
+                            prev.some((x) => x.id === deleted.id) ? prev : [deleted, ...prev]
+                          );
+                        });
+                      }}
                       className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
                       aria-label="Delete entry"
                     >

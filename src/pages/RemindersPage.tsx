@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  CalendarPlus,
   Check,
   Clock,
   MessageSquare,
@@ -15,6 +16,7 @@ import { GoalCategory, Priority, Reminder } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, SectionHeader, categoryTone, priorityTone } from '../components/UI';
 import { formatShortDate, offsetDate, toISODate, uid } from '../utils/dates';
+import { downloadReminderICS } from '../utils/ics';
 import { useClock } from '../hooks/useClock';
 
 const CATEGORIES: (GoalCategory | 'Reminder')[] = [
@@ -275,7 +277,18 @@ export const RemindersPage: React.FC = () => {
                     <div className="flex items-center gap-2 flex-wrap mt-2">
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5A7263]">
                         <Clock className="w-3 h-3" /> {formatShortDate(r.dueDate)}
-                        {r.dueTime ? ` · ${r.dueTime}` : ''}
+                        {r.dueTime
+                          ? ` · ${(() => {
+                              const [hh, mm] = r.dueTime.split(':').map(Number);
+                              if (!Number.isFinite(hh) || !Number.isFinite(mm)) return r.dueTime;
+                              if (state.settings.timeFormat === '24h') {
+                                return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+                              }
+                              const suffix = hh >= 12 ? 'PM' : 'AM';
+                              const h12 = hh % 12 || 12;
+                              return `${h12}:${String(mm).padStart(2, '0')} ${suffix}`;
+                            })()}`
+                          : ''}
                       </span>
                       <Badge tone={categoryTone(r.category)}>{r.category}</Badge>
                       <Badge tone={priorityTone(r.priority)}>{r.priority}</Badge>
@@ -309,6 +322,18 @@ export const RemindersPage: React.FC = () => {
                     {smsOn ? <MessageSquare className="w-3.5 h-3.5" /> : <MessageSquareOff className="w-3.5 h-3.5" />}
                     <span>{smsOn ? 'SMS ON' : 'SMS OFF'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadReminderICS(r);
+                      notify('Calendar file (.ics) downloaded');
+                    }}
+                    className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#EDF2E6] hover:text-[#2F5541] cursor-pointer"
+                    title="Add to Apple / Google Calendar (.ics)"
+                    aria-label={`Export ${r.title} to calendar`}
+                  >
+                    <CalendarPlus className="w-4 h-4" />
+                  </button>
                   {!r.done && (
                     <button
                       type="button"
@@ -328,7 +353,15 @@ export const RemindersPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => update('reminders', (prev) => prev.filter((x) => x.id !== r.id))}
+                    onClick={() => {
+                      const deleted = r;
+                      update('reminders', (prev) => prev.filter((x) => x.id !== r.id));
+                      notify(`Deleted "${deleted.title}"`, () => {
+                        update('reminders', (prev) =>
+                          prev.some((x) => x.id === deleted.id) ? prev : [deleted, ...prev]
+                        );
+                      });
+                    }}
                     className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#FBECE9] hover:text-[#B45646] cursor-pointer"
                     aria-label="Delete reminder"
                   >

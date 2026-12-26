@@ -1,5 +1,5 @@
 import { AppLanguage, NavRoute } from '../types/paila';
-import { getSyncedNow } from './dates';
+import { getHourInTimezone, getSyncedNow } from './dates';
 
 export const NAV_LABELS: Record<AppLanguage, Record<NavRoute, string>> = {
   en: {
@@ -53,6 +53,7 @@ export const COPY: Record<AppLanguage, {
   goodMorning: string;
   goodAfternoon: string;
   goodEvening: string;
+  goodNight: string;
   taglineShort: string;
   checkInTitle: string;
   checkInSubtitle: string;
@@ -76,6 +77,7 @@ export const COPY: Record<AppLanguage, {
     goodMorning: 'Good morning',
     goodAfternoon: 'Good afternoon',
     goodEvening: 'Good evening',
+    goodNight: 'Good night',
     taglineShort: 'Small steps. A meaningful life. One step at a time.',
     checkInTitle: '60-Second Daily Check-In',
     checkInSubtitle: 'One calm moment to set your focus or close the day.',
@@ -83,7 +85,7 @@ export const COPY: Record<AppLanguage, {
     eveningWin: 'One win from today (big or small)',
     eveningGratitude: 'One thing you feel grateful for',
     saveCheckIn: 'Save Check-In',
-    searchPlaceholder: 'Jump to a page or action...',
+    searchPlaceholder: 'Jump to a page or search your items...',
     previewBanner: 'Previewing Paila with sample entries. Sign in or create a free account to start your own blank journey.',
     signIn: 'Sign In',
     signUp: 'Sign Up',
@@ -99,6 +101,7 @@ export const COPY: Record<AppLanguage, {
     goodMorning: 'शुभ प्रभात',
     goodAfternoon: 'शुभ अपराह्न',
     goodEvening: 'शुभ सन्ध्या',
+    goodNight: 'शुभ रात्री',
     taglineShort: 'साना पाइलाहरू। अर्थपूर्ण जीवन। एक पटकमा एक पाइला।',
     checkInTitle: '६०-सेकेन्ड दैनिक चेक-इन',
     checkInSubtitle: 'आजको प्राथमिकता तय गर्न वा दिन शान्तसँग समापन गर्न।',
@@ -106,7 +109,7 @@ export const COPY: Record<AppLanguage, {
     eveningWin: 'आजको एउटा उपलब्धि (सानो वा ठूलो)',
     eveningGratitude: 'आज कृतज्ञ महसुस भएको कुरा',
     saveCheckIn: 'चेक-इन सुरक्षित गर्नुहोस्',
-    searchPlaceholder: 'पृष्ठ वा कार्य खोज्नुहोस्...',
+    searchPlaceholder: 'पृष्ठ वा विवरण खोज्नुहोस्...',
     previewBanner: 'नमूना विवरण सहित पाइला हेर्दै हुनुहुन्छ। आफ्नो खाली यात्रा सुरु गर्न खाता बनाउनुहोस्।',
     signIn: 'साइन इन',
     signUp: 'साइन अप',
@@ -121,8 +124,9 @@ export const COPY: Record<AppLanguage, {
 };
 
 export function getLocalizedGreeting(lang: AppLanguage, date: Date = getSyncedNow()): string {
-  const h = date.getHours();
+  const h = getHourInTimezone(date);
   if (h < 12) return COPY[lang].goodMorning;
   if (h < 17) return COPY[lang].goodAfternoon;
-  return COPY[lang].goodEvening;
+  if (h < 21) return COPY[lang].goodEvening;
+  return COPY[lang].goodNight;
 }

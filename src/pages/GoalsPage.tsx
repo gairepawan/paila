@@ -102,8 +102,12 @@ export const GoalsPage: React.FC = () => {
   };
 
   const deleteGoal = (id: string) => {
+    const deleted = state.goals.find((g) => g.id === id);
+    if (!deleted) return;
     update('goals', (prev) => prev.filter((g) => g.id !== id));
-    notify('Goal removed');
+    notify(`Removed "${deleted.title}"`, () => {
+      update('goals', (prev) => (prev.some((g) => g.id === deleted.id) ? prev : [deleted, ...prev]));
+    });
   };
 
   const toggleMilestone = (goalId: string, msId: string) => {

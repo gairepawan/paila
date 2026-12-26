@@ -28,5 +28,28 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Daily Check-In",
+      "short_name": "Check-In",
+      "description": "Open Today and your 60-second check-in",
+      "url": "./?route=dashboard&checkin=1",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Reminders",
+      "short_name": "Alerts",
+      "description": "View and manage your reminders",
+      "url": "./?route=reminders",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Gym Tracker",
+      "short_name": "Gym",
+      "description": "Log a workout or check progress",
+      "url": "./?route=gym",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

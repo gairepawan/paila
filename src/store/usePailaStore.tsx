@@ -1,27 +1,39 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
   updateProfile,
   User,
 } from 'firebase/auth';
-import { doc, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
+import { deleteDoc, doc, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, isAdminEmail, isAdminUser, OperationType } from '../firebase';
 import { Announcement, AppLanguage, AppTheme, PailaState, Reminder, UserSettings } from '../types/paila';
 import { AuthMode } from '../components/AuthModal';
-import { advanceRecurrenceDate, getSyncedNow, uid } from '../utils/dates';
+import {
+  advanceRecurrenceDate,
+  getSyncedNow,
+  isValidTimezone,
+  setActiveTimeFormat,
+  setActiveTimezone,
+  uid,
+} from '../utils/dates';
 import { createEmptyState, createSeedState } from './seedData';
 
 const UI_THEME_KEY = 'paila_ui_theme_v1';
 const UI_LANG_KEY = 'paila_ui_lang_v1';
 
-interface ToastMessage {
+export interface ToastMessage {
   id: number;
   text: string;
+  onUndo?: () => void;
 }
 
 interface AuthResult {
@@ -60,11 +72,14 @@ interface PailaContextValue {
   sendVerificationEmail: () => Promise<void>;
   refreshAuthUser: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<AuthResult>;
+  deleteAccount: (currentPassword: string) => Promise<AuthResult>;
   exportBackup: () => void;
   importBackup: (json: string) => { ok: boolean; error?: string };
   resetToDemo: () => void;
   clearAllData: () => void;
-  notify: (text: string) => void;
+  notify: (text: string, onUndo?: () => void) => void;
+  dismissToast: (id: number) => void;
   toasts: ToastMessage[];
 }
 
@@ -84,6 +99,21 @@ function sanitizeSettings(raw: Partial<UserSettings> | undefined, fallbackName?:
     : '';
   const theme: AppTheme = raw?.theme === 'dark' ? 'dark' : 'light';
   const language: AppLanguage = raw?.language === 'ne' ? 'ne' : 'en';
+  const rawTz = typeof raw?.timezone === 'string' ? raw.timezone.trim().slice(0, 64) : '';
+  const timezone = rawTz && isValidTimezone(rawTz) ? rawTz : '';
+  const categoryBudgets: Record<string, number> = {};
+  if (raw?.categoryBudgets && typeof raw.categoryBudgets === 'object') {
+    let count = 0;
+    for (const [k, v] of Object.entries(raw.categoryBudgets)) {
+      if (count >= 20) break;
+      const key = k.trim().slice(0, 32);
+      const n = Number(v);
+      if (key && Number.isFinite(n) && n > 0 && n <= 1_000_000) {
+        categoryBudgets[key] = Math.round(n * 100) / 100;
+        count++;
+      }
+    }
+  }
   return {
     name: typeof raw?.name === 'string' && raw.name.trim()
       ? raw.name.trim().slice(0, 80)
@@ -100,27 +130,31 @@ function sanitizeSettings(raw: Partial<UserSettings> | undefined, fallbackName?:
     ntfyTopic,
     theme,
     language,
+    ...(timezone ? { timezone } : {}),
+    ...(raw?.timeFormat === '24h' ? { timeFormat: '24h' as const } : {}),
+    ...(Object.keys(categoryBudgets).length ? { categoryBudgets } : {}),
   };
 }
 
 function mergeState(partial: Partial<PailaState>, fallbackName?: string): PailaState {
+  const cap = <T,>(val: unknown, max: number): T[] => (Array.isArray(val) ? (val.slice(0, max) as T[]) : []);
   return {
     version: 1,
     settings: sanitizeSettings(partial.settings, fallbackName),
-    goals: Array.isArray(partial.goals) ? partial.goals : [],
-    habits: Array.isArray(partial.habits) ? partial.habits : [],
-    workouts: Array.isArray(partial.workouts) ? partial.workouts : [],
-    jobs: Array.isArray(partial.jobs) ? partial.jobs : [],
-    leads: Array.isArray(partial.leads) ? partial.leads : [],
-    musicPieces: Array.isArray(partial.musicPieces) ? partial.musicPieces : [],
-    practiceSessions: Array.isArray(partial.practiceSessions) ? partial.practiceSessions : [],
-    learningTracks: Array.isArray(partial.learningTracks) ? partial.learningTracks : [],
-    healthLogs: Array.isArray(partial.healthLogs) ? partial.healthLogs : [],
-    savingsGoals: Array.isArray(partial.savingsGoals) ? partial.savingsGoals : [],
-    transactions: Array.isArray(partial.transactions) ? partial.transactions : [],
-    books: Array.isArray(partial.books) ? partial.books : [],
-    journalEntries: Array.isArray(partial.journalEntries) ? partial.journalEntries : [],
-    reminders: Array.isArray(partial.reminders) ? partial.reminders : [],
+    goals: cap(partial.goals, 200),
+    habits: cap(partial.habits, 100),
+    workouts: cap(partial.workouts, 1000),
+    jobs: cap(partial.jobs, 500),
+    leads: cap(partial.leads, 500),
+    musicPieces: cap(partial.musicPieces, 200),
+    practiceSessions: cap(partial.practiceSessions, 1000),
+    learningTracks: cap(partial.learningTracks, 100),
+    healthLogs: cap(partial.healthLogs, 1000),
+    savingsGoals: cap(partial.savingsGoals, 100),
+    transactions: cap(partial.transactions, 2000),
+    books: cap(partial.books, 500),
+    journalEntries: cap(partial.journalEntries, 1000),
+    reminders: cap(partial.reminders, 500),
   };
 }
 
@@ -181,6 +215,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const stateRef = useRef<PailaState>(state);
   stateRef.current = state;
   const isSigningUpRef = useRef(false);
+  const isDeletingRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
 
   // Sync theme class on <html>
@@ -201,12 +236,24 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [language]);
 
-  const notify = useCallback((text: string) => {
+  useEffect(() => {
+    setActiveTimezone(state.settings.timezone);
+  }, [state.settings.timezone]);
+
+  useEffect(() => {
+    setActiveTimeFormat(state.settings.timeFormat);
+  }, [state.settings.timeFormat]);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback((text: string, onUndo?: () => void) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev.slice(-2), { id, text }]);
+    setToasts((prev) => [...prev.slice(-2), { id, text, onUndo }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3000);
+    }, onUndo ? 5500 : 3000);
   }, []);
 
   const persistWorkspace = useCallback(async (uidStr: string, next: PailaState) => {
@@ -280,7 +327,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               setLanguageState(raw.settings.language);
             }
             setSyncStatus('synced');
-          } else if (!isSigningUpRef.current) {
+          } else if (!isSigningUpRef.current && !isDeletingRef.current) {
             const blank = createEmptyState();
             if (firstName) blank.settings.name = firstName.slice(0, 80);
             setStateInternal(blank);
@@ -409,6 +456,49 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await signOut(auth);
     notify('Signed out');
   }, [notify, persistWorkspace]);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<AuthResult> => {
+      const current = auth.currentUser;
+      if (!current || !current.email) return { ok: false, error: 'You must be signed in.' };
+      if (newPassword.length < 6) return { ok: false, error: 'New password must be at least 6 characters.' };
+      try {
+        const cred = EmailAuthProvider.credential(current.email, currentPassword);
+        await reauthenticateWithCredential(current, cred);
+        await updatePassword(current, newPassword);
+        notify('Password updated successfully');
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: friendlyAuthError(err) };
+      }
+    },
+    [notify]
+  );
+
+  const deleteAccount = useCallback(
+    async (currentPassword: string): Promise<AuthResult> => {
+      const current = auth.currentUser;
+      if (!current || !current.email) return { ok: false, error: 'You must be signed in.' };
+      isDeletingRef.current = true;
+      try {
+        const cred = EmailAuthProvider.credential(current.email, currentPassword);
+        await reauthenticateWithCredential(current, cred);
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        await deleteDoc(doc(db, 'pailaWorkspaces', current.uid));
+        await deleteUser(current);
+        notify('Your account and workspace have been permanently deleted');
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: friendlyAuthError(err) };
+      } finally {
+        isDeletingRef.current = false;
+      }
+    },
+    [notify]
+  );
 
   const applyAndSave = useCallback(
     (updater: (prev: PailaState) => PailaState, immediate = false) => {
@@ -642,11 +732,14 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         sendVerificationEmail,
         refreshAuthUser,
         signOutUser,
+        changePassword,
+        deleteAccount,
         exportBackup,
         importBackup,
         resetToDemo,
         clearAllData,
         notify,
+        dismissToast,
         toasts,
       }}
     >

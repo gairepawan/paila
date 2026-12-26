@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -33,11 +33,16 @@ import {
   formatShortDate,
   formatWeekdayShort,
   lastNDays,
+  setActiveTimeFormat,
   uid,
 } from '../utils/dates';
 import { Badge, ProgressBar, ProgressRing, categoryTone } from '../components/UI';
 
-export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> = ({ onNavigate }) => {
+export const DashboardPage: React.FC<{
+  onNavigate: (route: NavRoute) => void;
+  initialCheckInOpen?: boolean;
+  onConsumeCheckInShortcut?: () => void;
+}> = ({ onNavigate, initialCheckInOpen = false, onConsumeCheckInShortcut }) => {
   const { state, user, language, update, toggleReminder, notify } = usePaila();
   const { now, todayKey: today, timeSource } = useClock();
   const copy = COPY[language];
@@ -47,7 +52,14 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
   const [checkFocus, setCheckFocus] = useState('');
   const [checkWin, setCheckWin] = useState('');
   const [checkGratitude, setCheckGratitude] = useState('');
-  const [checkOpen, setCheckOpen] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(initialCheckInOpen);
+
+  useEffect(() => {
+    if (initialCheckInOpen) {
+      setCheckOpen(true);
+      onConsumeCheckInShortcut?.();
+    }
+  }, [initialCheckInOpen, onConsumeCheckInShortcut]);
 
   // Habits today
   const habitsDoneToday = state.habits.filter((h) => h.completedDates.includes(today)).length;
@@ -75,11 +87,60 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
     .sort((a, b) => (a.dueDate + a.dueTime).localeCompare(b.dueDate + b.dueTime));
   const dueSoonReminders = activeReminders.slice(0, 5);
 
-  // Best current streak
+  // Best current streak (respecting streak-freeze / rest days)
   const topStreak = state.habits.reduce((best, h) => {
-    const s = computeStreak(h.completedDates).current;
+    const s = computeStreak(h.completedDates, now, h.frozenDates).current;
     return Math.max(best, s);
   }, 0);
+
+  // Personal correlations from real logged data
+  const insights = useMemo(() => {
+    const items: string[] = [];
+    const workoutDays = new Set(state.workouts.map((w) => w.date));
+    const logsWithMood = state.healthLogs.filter((l) => l.mood > 0);
+    const moodWorkout = logsWithMood.filter((l) => workoutDays.has(l.date));
+    const moodRest = logsWithMood.filter((l) => !workoutDays.has(l.date));
+    if (moodWorkout.length >= 1 && moodRest.length >= 1) {
+      const avgW = moodWorkout.reduce((s, l) => s + l.mood, 0) / moodWorkout.length;
+      const avgR = moodRest.reduce((s, l) => s + l.mood, 0) / moodRest.length;
+      const diff = avgW - avgR;
+      if (Math.abs(diff) >= 0.2) {
+        items.push(
+          diff > 0
+            ? `Your average mood is ${avgW.toFixed(1)}/5 on workout days vs. ${avgR.toFixed(1)}/5 on rest days.`
+            : `Your mood averages ${avgR.toFixed(1)}/5 on rest days and ${avgW.toFixed(1)}/5 on workout days.`
+        );
+      }
+    }
+    const sleepLogs = state.healthLogs.filter((l) => l.sleepHours > 0 && l.energy > 0);
+    if (sleepLogs.length >= 3) {
+      const wellRested = sleepLogs.filter((l) => l.sleepHours >= state.settings.dailySleepTarget);
+      const shorter = sleepLogs.filter((l) => l.sleepHours < state.settings.dailySleepTarget);
+      if (wellRested.length >= 1 && shorter.length >= 1) {
+        const eHigh = wellRested.reduce((s, l) => s + l.energy, 0) / wellRested.length;
+        const eLow = shorter.reduce((s, l) => s + l.energy, 0) / shorter.length;
+        if (Math.abs(eHigh - eLow) >= 0.2) {
+          items.push(
+            `When you sleep ${state.settings.dailySleepTarget}h+, your energy averages ${eHigh.toFixed(1)}/5 vs. ${eLow.toFixed(1)}/5 on shorter nights.`
+          );
+        }
+      }
+    }
+    const last30 = lastNDays(30, now);
+    if (state.habits.length > 0) {
+      const totalChecks = state.habits.reduce(
+        (sum, h) => sum + last30.filter((d) => h.completedDates.includes(d)).length,
+        0
+      );
+      if (totalChecks > 0) {
+        items.push(`You completed ${totalChecks} small habit check-ins over the past 30 days.`);
+      }
+    }
+    return items;
+  }, [state.workouts, state.healthLogs, state.habits, state.settings.dailySleepTarget, now]);
+
+  const showStarterChecklist =
+    Boolean(user) && state.habits.length === 0 && state.goals.length === 0 && state.reminders.length === 0;
 
   // Active jobs in pipeline
   const activeJobs = state.jobs.filter((j) => j.status !== 'rejected');
@@ -179,21 +240,27 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
             <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#DCE6C1] flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{formatFriendlyDate(now)}</span>
               <span className="opacity-50">·</span>
-              <span
-                className="inline-flex items-center gap-1.5 tabular-nums"
-                title={
-                  timeSource === 'online'
-                    ? 'Synced with online time'
-                    : 'Using device clock (offline fallback)'
-                }
+              <button
+                type="button"
+                onClick={() => {
+                  const nextFmt: '12h' | '24h' = state.settings.timeFormat === '24h' ? '12h' : '24h';
+                  setActiveTimeFormat(nextFmt);
+                  if (user) {
+                    update('settings', (s) => ({ ...s, timeFormat: nextFmt }));
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 tabular-nums hover:text-white transition-colors cursor-pointer"
+                title={`${
+                  timeSource === 'online' ? 'Synced with online time' : 'Using device clock'
+                } · Tap to switch 12h / 24h`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     timeSource === 'online' ? 'bg-[#9FC08D]' : 'bg-[#D9C79E]'
                   }`}
                 />
-                {formatClockTime(now)}
-              </span>
+                {formatClockTime(now, undefined, state.settings.timeFormat === '24h' ? '24h' : '12h')}
+              </button>
               <span className="opacity-50 hidden sm:inline">·</span>
               <span className="hidden sm:inline">Your Personal Life Companion</span>
             </div>
@@ -242,6 +309,58 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
           </div>
         </div>
       </div>
+
+      {/* First-run welcome checklist for brand-new blank accounts */}
+      {showStarterChecklist && (
+        <div className="paila-card p-5 bg-[#FAF9F4] border border-[#DCE6C1] space-y-3 animate-fade-up">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#2F5541]">
+                Welcome to Paila
+              </div>
+              <h2 className="text-base font-bold text-[#1E352B] mt-0.5">
+                Start with three small steps
+              </h2>
+              <p className="text-xs text-[#5A7263] mt-0.5">
+                Your workspace is completely blank and private. Add one of each to bring Today to life.
+              </p>
+            </div>
+            <Sparkles className="w-5 h-5 text-[#2F5541] shrink-0" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('habits')}
+              className="p-3 rounded-xl bg-white border border-[#E3E1D7] hover:border-[#2F5541] text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-[#1E352B]">
+                <Flame className="w-4 h-4 text-[#B97C32]" /> 1. Add a Daily Habit
+              </div>
+              <div className="text-[11px] text-[#6B7E72] mt-1">Walk, stretch, read, or practice.</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('goals')}
+              className="p-3 rounded-xl bg-white border border-[#E3E1D7] hover:border-[#2F5541] text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-[#1E352B]">
+                <Target className="w-4 h-4 text-[#2F5541]" /> 2. Set One Goal
+              </div>
+              <div className="text-[11px] text-[#6B7E72] mt-1">Break it into calm milestones.</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('reminders')}
+              className="p-3 rounded-xl bg-white border border-[#E3E1D7] hover:border-[#2F5541] text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-[#1E352B]">
+                <Bell className="w-4 h-4 text-[#436C85]" /> 3. Add a Reminder
+              </div>
+              <div className="text-[11px] text-[#6B7E72] mt-1">Export to Calendar or turn on alerts.</div>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Progress Rings Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -644,6 +763,32 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
               />
             </button>
           )}
+
+          {/* Personal Insights Card */}
+          <div className="paila-card p-5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F5541]">
+                <Sparkles className="w-3.5 h-3.5" /> Personal Insights
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7A8A80]">
+                Live
+              </span>
+            </div>
+            {insights.length === 0 ? (
+              <p className="text-xs text-[#6B7E72] leading-relaxed">
+                Keep logging workouts, sleep, mood, and habits—patterns from your own days will appear here automatically.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {insights.map((line, i) => (
+                  <li key={i} className="text-xs text-[#1E352B] leading-relaxed flex items-start gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#2F5541] shrink-0 mt-1.5" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
     </div>

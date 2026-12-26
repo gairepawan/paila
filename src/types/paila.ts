@@ -42,6 +42,7 @@ export interface Habit {
   category: GoalCategory;
   targetPerWeek: number;
   completedDates: string[]; // YYYY-MM-DD
+  frozenDates?: string[]; // YYYY-MM-DD rest / streak-freeze days
   createdAt: string;
 }
 
@@ -159,6 +160,7 @@ export interface FinanceTransaction {
   amount: number;
   type: 'income' | 'expense';
   category: string;
+  recurring?: boolean;
 }
 
 export interface Book {
@@ -221,6 +223,9 @@ export interface UserSettings {
   ntfyTopic?: string;
   theme?: AppTheme;
   language?: AppLanguage;
+  timezone?: string;
+  timeFormat?: '12h' | '24h';
+  categoryBudgets?: Record<string, number>;
 }
 
 export interface PailaState {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bell,
   Briefcase,
+  Download,
   ExternalLink,
   LayoutGrid,
   List,
@@ -14,6 +15,7 @@ import { JobApplication, JobStatus, LeadStage, NetworkLead } from '../types/pail
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, SectionHeader } from '../components/UI';
 import { formatShortDate, offsetDate, toISODate, uid } from '../utils/dates';
+import { downloadCSV } from '../utils/csv';
 
 const STATUS_META: { key: JobStatus; label: string; tone: 'neutral' | 'water' | 'amber' | 'forest' | 'sage' | 'terra' }[] = [
   { key: 'saved', label: 'Saved', tone: 'neutral' },
@@ -119,8 +121,12 @@ export const JobsPage: React.FC = () => {
   };
 
   const deleteJob = (id: string) => {
+    const deleted = state.jobs.find((j) => j.id === id);
+    if (!deleted) return;
     update('jobs', (prev) => prev.filter((j) => j.id !== id));
-    notify('Application deleted');
+    notify(`Deleted "${deleted.role} — ${deleted.company}"`, () => {
+      update('jobs', (prev) => (prev.some((j) => j.id === deleted.id) ? prev : [deleted, ...prev]));
+    });
   };
 
   const openLeadNew = () => {
@@ -173,8 +179,21 @@ export const JobsPage: React.FC = () => {
   };
 
   const deleteLead = (id: string) => {
+    const deleted = state.leads.find((l) => l.id === id);
+    if (!deleted) return;
     update('leads', (prev) => prev.filter((l) => l.id !== id));
-    notify('Contact removed');
+    notify(`Removed "${deleted.name}"`, () => {
+      update('leads', (prev) => (prev.some((l) => l.id === deleted.id) ? prev : [deleted, ...prev]));
+    });
+  };
+
+  const exportJobsCsv = () => {
+    downloadCSV(
+      `paila-jobs-${toISODate()}.csv`,
+      ['Company', 'Role', 'Location', 'Status', 'Applied Date', 'Follow-Up Date', 'Salary', 'URL', 'Notes'],
+      state.jobs.map((j) => [j.company, j.role, j.location, j.status, j.appliedDate, j.followUpDate, j.salary, j.url, j.notes])
+    );
+    notify('Job applications exported as CSV');
   };
 
   return (
@@ -186,6 +205,9 @@ export const JobsPage: React.FC = () => {
         action={
           tab === 'apps' ? (
             <>
+              <button type="button" onClick={exportJobsCsv} className="paila-btn-secondary !text-xs">
+                <Download className="w-3.5 h-3.5" /> CSV
+              </button>
               <div className="inline-flex rounded-xl bg-[#F1EFE6] p-1 border border-[#E3E1D7]">
                 <button
                   type="button"

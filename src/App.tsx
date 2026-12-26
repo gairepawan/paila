@@ -107,8 +107,19 @@ const AppShell: React.FC = () => {
     resetPassword,
     signOutUser,
     toasts,
+    dismissToast,
   } = usePaila();
-  const [route, setRoute] = useState<NavRoute>('dashboard');
+  const [route, setRoute] = useState<NavRoute>(() => {
+    const param = new URLSearchParams(window.location.search).get('route') as NavRoute | null;
+    const valid: NavRoute[] = [
+      'dashboard', 'goals', 'habits', 'gym', 'jobs', 'music',
+      'learning', 'health', 'finance', 'reading', 'journal', 'reminders', 'settings', 'admin',
+    ];
+    return param && valid.includes(param) ? param : 'dashboard';
+  });
+  const [openCheckInFromShortcut, setOpenCheckInFromShortcut] = useState(() =>
+    new URLSearchParams(window.location.search).get('checkin') === '1'
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dismissedAnnAt, setDismissedAnnAt] = useState<string | null>(null);
@@ -119,6 +130,12 @@ const AppShell: React.FC = () => {
 
   const { todayKey: today } = useClock();
   const pendingReminders = state.reminders.filter((r) => !r.done && r.dueDate <= today).length;
+
+  useEffect(() => {
+    if (window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -133,13 +150,21 @@ const AppShell: React.FC = () => {
 
   const navigate = (next: NavRoute) => {
     setRoute(next);
+    if (next !== 'dashboard') setOpenCheckInFromShortcut(false);
     setDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const renderPage = () => {
     switch (route) {
-      case 'dashboard': return <DashboardPage onNavigate={navigate} />;
+      case 'dashboard':
+        return (
+          <DashboardPage
+            onNavigate={navigate}
+            initialCheckInOpen={openCheckInFromShortcut}
+            onConsumeCheckInShortcut={() => setOpenCheckInFromShortcut(false)}
+          />
+        );
       case 'goals': return <GoalsPage />;
       case 'habits': return <HabitsPage />;
       case 'gym': return <GymPage />;
@@ -503,9 +528,21 @@ const AppShell: React.FC = () => {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="px-4 py-2.5 rounded-xl bg-[#1E352B] text-[#F8F7F2] text-xs font-semibold shadow-lg animate-fade-up"
+            className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#1E352B] text-[#F8F7F2] text-xs font-semibold shadow-lg animate-fade-up"
           >
-            {t.text}
+            <span>{t.text}</span>
+            {t.onUndo && (
+              <button
+                type="button"
+                onClick={() => {
+                  t.onUndo?.();
+                  dismissToast(t.id);
+                }}
+                className="px-2 py-0.5 rounded-md bg-[#DCE6C1] text-[#1E352B] font-bold hover:bg-white transition-colors cursor-pointer"
+              >
+                Undo
+              </button>
+            )}
           </div>
         ))}
       </div>
