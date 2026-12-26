@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Plus, Star, Trash2 } from 'lucide-react';
+import { BookOpen, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { Book } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, ProgressBar, SectionHeader } from '../components/UI';
@@ -9,6 +9,7 @@ export const ReadingPage: React.FC = () => {
   const { state, update, notify } = usePaila();
   const [shelf, setShelf] = useState<'all' | Book['status']>('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Book | null>(null);
 
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -17,28 +18,60 @@ export const ReadingPage: React.FC = () => {
   const [totalPages, setTotalPages] = useState(280);
   const [notes, setNotes] = useState('');
 
+  const openEditBook = (b: Book) => {
+    setEditing(b);
+    setTitle(b.title);
+    setAuthor(b.author);
+    setGenre(b.genre);
+    setStatus(b.status);
+    setTotalPages(b.totalPages);
+    setNotes(b.notes);
+    setModalOpen(true);
+  };
+
   const addBook = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    update('books', (prev) => [
-      {
-        id: uid('bk'),
-        title: title.trim(),
-        author: author.trim() || 'Unknown',
-        genre,
-        status,
-        currentPage: status === 'finished' ? totalPages : 0,
-        totalPages: Math.max(1, Number(totalPages) || 200),
-        rating: 0,
-        notes,
-      },
-      ...prev,
-    ]);
+    if (editing) {
+      update('books', (prev) =>
+        prev.map((b) =>
+          b.id === editing.id
+            ? {
+                ...b,
+                title: title.trim(),
+                author: author.trim() || 'Unknown',
+                genre,
+                status,
+                totalPages: Math.max(1, Number(totalPages) || 200),
+                currentPage: status === 'finished' ? Math.max(1, Number(totalPages) || 200) : Math.min(b.currentPage, Math.max(1, Number(totalPages) || 200)),
+                notes,
+              }
+            : b
+        )
+      );
+      notify('Book updated');
+    } else {
+      update('books', (prev) => [
+        {
+          id: uid('bk'),
+          title: title.trim(),
+          author: author.trim() || 'Unknown',
+          genre,
+          status,
+          currentPage: status === 'finished' ? totalPages : 0,
+          totalPages: Math.max(1, Number(totalPages) || 200),
+          rating: 0,
+          notes,
+        },
+        ...prev,
+      ]);
+      notify('Book added to shelf');
+    }
+    setEditing(null);
     setTitle('');
     setAuthor('');
     setNotes('');
     setModalOpen(false);
-    notify('Book added to shelf');
   };
 
   const bumpPage = (id: string, delta: number) => {
@@ -121,13 +154,24 @@ export const ReadingPage: React.FC = () => {
                       </Badge>
                       <Badge tone="sage">{b.genre}</Badge>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => update('books', (prev) => prev.filter((x) => x.id !== b.id))}
-                      className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditBook(b)}
+                        className="p-1 text-[#8A978F] hover:text-[#1E352B] cursor-pointer"
+                        aria-label="Edit book"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => update('books', (prev) => prev.filter((x) => x.id !== b.id))}
+                        className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
+                        aria-label="Delete book"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <h3 className="text-base font-bold text-[#1E352B] mt-2">{b.title}</h3>
                   <div className="text-xs text-[#5A7263]">{b.author}</div>
@@ -189,7 +233,14 @@ export const ReadingPage: React.FC = () => {
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Book">
+      <Modal
+        open={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? 'Edit Book' : 'Add Book'}
+      >
         <form onSubmit={addBook} className="space-y-3.5">
           <div>
             <label className="paila-label">Title</label>

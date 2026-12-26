@@ -198,6 +198,17 @@ export interface Reminder {
   smsAlert?: boolean;
 }
 
+export type AppLanguage = 'en' | 'ne';
+export type AppTheme = 'light' | 'dark';
+
+export interface Announcement {
+  message: string;
+  tone: 'info' | 'sage' | 'amber';
+  active: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 export interface UserSettings {
   name: string;
   dailyWaterTarget: number;
@@ -207,6 +218,9 @@ export interface UserSettings {
   currencySymbol: string;
   phoneNumber?: string;
   defaultSmsAlerts?: boolean;
+  ntfyTopic?: string;
+  theme?: AppTheme;
+  language?: AppLanguage;
 }
 
 export interface PailaState {

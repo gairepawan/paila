@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Bell,
   Briefcase,
   ExternalLink,
   LayoutGrid,
@@ -32,7 +33,7 @@ const LEAD_STAGES: { key: LeadStage; label: string; tone: 'neutral' | 'water' | 
 ];
 
 export const JobsPage: React.FC = () => {
-  const { state, update, notify } = usePaila();
+  const { state, update, addLinkedReminder, notify } = usePaila();
   const [tab, setTab] = useState<'apps' | 'leads'>('apps');
   const [viewMode, setViewMode] = useState<'board' | 'table'>('board');
 
@@ -285,6 +286,26 @@ export const JobsPage: React.FC = () => {
                             <div className="text-xs font-medium text-[#5A7263]">{j.company}</div>
                           </div>
                           <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              title="Add follow-up reminder"
+                              onClick={() =>
+                                addLinkedReminder({
+                                  title: `Follow up: ${j.company} (${j.role})`,
+                                  category: 'Career',
+                                  dueDate: j.followUpDate || toISODate(),
+                                  dueTime: '10:00',
+                                  priority: j.status === 'interview' ? 'high' : 'medium',
+                                  recurrence: 'none',
+                                  notes: j.notes,
+                                  smsAlert: Boolean(state.settings.defaultSmsAlerts),
+                                })
+                              }
+                              className="p-1 rounded-md text-[#5A7263] hover:bg-[#EDF2E6] hover:text-[#2F5541] cursor-pointer"
+                              aria-label="Add follow-up reminder"
+                            >
+                              <Bell className="w-3.5 h-3.5" />
+                            </button>
                             {j.url && (
                               <a
                                 href={j.url}

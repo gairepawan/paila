@@ -86,3 +86,16 @@ export function computeStreak(completedDates: string[]): { current: number; best
 
   return { current, best };
 }
+
+export function advanceRecurrenceDate(
+  isoDate: string,
+  recurrence: 'none' | 'daily' | 'weekly' | 'monthly'
+): string | null {
+  if (recurrence === 'none') return null;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = !y || !m || !d ? new Date() : new Date(y, m - 1, d);
+  if (recurrence === 'daily') dt.setDate(dt.getDate() + 1);
+  else if (recurrence === 'weekly') dt.setDate(dt.getDate() + 7);
+  else if (recurrence === 'monthly') dt.setMonth(dt.getMonth() + 1);
+  return toISODate(dt);
+}

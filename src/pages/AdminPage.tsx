@@ -13,6 +13,7 @@ import {
   Eye,
   Layers,
   MailCheck,
+  Megaphone,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -36,7 +37,7 @@ import {
   isAdminUser,
   OperationType,
 } from '../firebase';
-import { PailaState } from '../types/paila';
+import { Announcement, PailaState } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, Modal, SectionHeader, StatCard } from '../components/UI';
 
@@ -87,7 +88,7 @@ function formatRelative(iso?: string): string {
 }
 
 export const AdminPage: React.FC = () => {
-  const { user, openAuthModal, sendVerificationEmail, refreshAuthUser, notify } = usePaila();
+  const { user, announcement, saveAnnouncement, openAuthModal, sendVerificationEmail, refreshAuthUser, notify } = usePaila();
   const [records, setRecords] = useState<WorkspaceRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +96,16 @@ export const AdminPage: React.FC = () => {
   const [selected, setSelected] = useState<WorkspaceRecord | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [annMessage, setAnnMessage] = useState(announcement?.message ?? '');
+  const [annTone, setAnnTone] = useState<Announcement['tone']>(announcement?.tone ?? 'sage');
+  const [annActive, setAnnActive] = useState(Boolean(announcement?.active));
+  const [savingAnn, setSavingAnn] = useState(false);
+
+  useEffect(() => {
+    setAnnMessage(announcement?.message ?? '');
+    setAnnTone(announcement?.tone ?? 'sage');
+    setAnnActive(Boolean(announcement?.active));
+  }, [announcement?.updatedAt]);
 
   const authorized = isAdminUser(user);
   const pendingVerify = isAdminEmail(user) && !authorized;
@@ -346,6 +357,63 @@ export const AdminPage: React.FC = () => {
           icon={<Layers className="w-4 h-4" />}
           accent="water"
         />
+      </div>
+
+      {/* Announcement Banner Editor */}
+      <div className="paila-card p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Megaphone className="w-4 h-4 text-[#2F5541]" />
+            <h2 className="text-base font-bold text-[#1E352B]">Announcement Banner</h2>
+          </div>
+          <Badge tone={annActive && annMessage.trim() ? 'forest' : 'neutral'}>
+            {annActive && annMessage.trim() ? 'Live' : 'Hidden'}
+          </Badge>
+        </div>
+        <p className="text-xs text-[#5A7263]">
+          Post a short dismissible notice shown to signed-in users at the top of Paila.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            className="paila-input flex-1"
+            maxLength={280}
+            placeholder="e.g., Dark Mode and offline support are now live!"
+            value={annMessage}
+            onChange={(e) => setAnnMessage(e.target.value)}
+          />
+          <select
+            className="paila-input sm:w-32"
+            value={annTone}
+            onChange={(e) => setAnnTone(e.target.value as Announcement['tone'])}
+          >
+            <option value="sage">Calm Green</option>
+            <option value="info">Soft Blue</option>
+            <option value="amber">Warm Amber</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E352B] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={annActive}
+              onChange={(e) => setAnnActive(e.target.checked)}
+              className="accent-[#2F5541] w-4 h-4"
+            />
+            Show banner to all signed-in users
+          </label>
+          <button
+            type="button"
+            disabled={savingAnn}
+            onClick={async () => {
+              setSavingAnn(true);
+              await saveAnnouncement({ message: annMessage, tone: annTone, active: annActive });
+              setSavingAnn(false);
+            }}
+            className="paila-btn-primary !py-1.5 !px-3.5 !text-xs disabled:opacity-60"
+          >
+            {savingAnn ? 'Saving...' : 'Save Announcement'}
+          </button>
+        </div>
       </div>
 
       {/* Module Usage Chart */}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calendar, Check, Pencil, Plus, Target, Trash2 } from 'lucide-react';
+import { Bell, Calendar, Check, Pencil, Plus, Target, Trash2 } from 'lucide-react';
 import { Goal, GoalCategory, Priority } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import {
@@ -16,7 +16,7 @@ import { formatShortDate, offsetDate, toISODate, uid } from '../utils/dates';
 const CATEGORIES: GoalCategory[] = ['Career', 'Health', 'Music', 'Learning', 'Finance', 'Personal'];
 
 export const GoalsPage: React.FC = () => {
-  const { state, update, notify } = usePaila();
+  const { state, update, addLinkedReminder, notify } = usePaila();
   const [filterCat, setFilterCat] = useState<'All' | GoalCategory>('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
@@ -198,6 +198,26 @@ export const GoalsPage: React.FC = () => {
                   {goal.notes && <p className="text-xs text-[#5A7263] leading-relaxed">{goal.notes}</p>}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    title="Create synced reminder"
+                    onClick={() =>
+                      addLinkedReminder({
+                        title: `Goal check-in: ${goal.title}`,
+                        category: goal.category,
+                        dueDate: goal.targetDate || toISODate(),
+                        dueTime: '09:00',
+                        priority: goal.priority,
+                        recurrence: 'none',
+                        notes: goal.notes,
+                        smsAlert: Boolean(state.settings.defaultSmsAlerts),
+                      })
+                    }
+                    className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#EDF2E6] hover:text-[#2F5541] cursor-pointer"
+                    aria-label="Create reminder for goal"
+                  >
+                    <Bell className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => openEdit(goal)}

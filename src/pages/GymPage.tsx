@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, Clock, Dumbbell, Plus, Trash2 } from 'lucide-react';
+import { Award, Clock, Dumbbell, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip, CartesianGrid } from 'recharts';
 import { Workout, WorkoutExercise } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
@@ -11,6 +11,7 @@ const WORKOUT_TYPES: Workout['type'][] = ['Push', 'Pull', 'Legs', 'Full Body', '
 export const GymPage: React.FC = () => {
   const { state, update, notify } = usePaila();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Workout | null>(null);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(toISODate());
   const [type, setType] = useState<Workout['type']>('Push');
@@ -36,12 +37,28 @@ export const GymPage: React.FC = () => {
   }));
 
   const openModal = (preset?: Workout['type']) => {
+    setEditing(null);
     setTitle(preset ? `${preset} Session` : '');
     setDate(toISODate());
     setType(preset ?? 'Push');
     setDurationMinutes(50);
     setNotes('');
     setExercises([{ id: uid('ex'), name: '', sets: 3, reps: '10', weight: '', isPR: false }]);
+    setModalOpen(true);
+  };
+
+  const openEditWorkout = (w: Workout) => {
+    setEditing(w);
+    setTitle(w.title);
+    setDate(w.date);
+    setType(w.type);
+    setDurationMinutes(w.durationMinutes);
+    setNotes(w.notes);
+    setExercises(
+      w.exercises.length > 0
+        ? w.exercises.map((ex) => ({ ...ex }))
+        : [{ id: uid('ex'), name: '', sets: 3, reps: '10', weight: '', isPR: false }]
+    );
     setModalOpen(true);
   };
 
@@ -56,18 +73,31 @@ export const GymPage: React.FC = () => {
     e.preventDefault();
     if (!title.trim()) return;
     const cleanExercises = exercises.filter((ex) => ex.name.trim());
-    const next: Workout = {
-      id: uid('wk'),
-      date,
-      title: title.trim(),
-      type,
-      durationMinutes: Number(durationMinutes) || 0,
-      exercises: cleanExercises,
-      notes,
-    };
-    update('workouts', (prev) => [next, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+    if (editing) {
+      update('workouts', (prev) =>
+        prev
+          .map((w) =>
+            w.id === editing.id
+              ? { ...w, date, title: title.trim(), type, durationMinutes: Number(durationMinutes) || 0, exercises: cleanExercises, notes }
+              : w
+          )
+          .sort((a, b) => b.date.localeCompare(a.date))
+      );
+      notify('Workout updated');
+    } else {
+      const next: Workout = {
+        id: uid('wk'),
+        date,
+        title: title.trim(),
+        type,
+        durationMinutes: Number(durationMinutes) || 0,
+        exercises: cleanExercises,
+        notes,
+      };
+      update('workouts', (prev) => [next, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+      notify('Workout logged');
+    }
     setModalOpen(false);
-    notify('Workout logged');
   };
 
   const removeWorkout = (id: string) => {
@@ -199,14 +229,24 @@ export const GymPage: React.FC = () => {
                   </div>
                   {w.notes && <p className="text-xs text-[#5A7263] mt-1">{w.notes}</p>}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => removeWorkout(w.id)}
-                  className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#FBECE9] hover:text-[#B45646] cursor-pointer"
-                  aria-label="Delete workout"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditWorkout(w)}
+                    className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#F1EFE6] hover:text-[#1E352B] cursor-pointer"
+                    aria-label="Edit workout"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeWorkout(w.id)}
+                    className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#FBECE9] hover:text-[#B45646] cursor-pointer"
+                    aria-label="Delete workout"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               {w.exercises.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -233,7 +273,7 @@ export const GymPage: React.FC = () => {
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Log Workout" maxWidth="max-w-xl">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Workout' : 'Log Workout'} maxWidth="max-w-xl">
         <form onSubmit={saveWorkout} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">

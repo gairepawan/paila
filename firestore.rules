@@ -4,9 +4,11 @@ rules_version = '2';
 // Collection pailaWorkspaces (document ID: Firebase Auth UID) ->
 //   ownerId: string (required, immutable, == request.auth.uid, size <= 128)
 //   version: int (required, immutable, == 1)
-//   updatedAt: string (required, ISO timestamp, size <= 64)
-//   settings: map (required: name <= 80, dailyWaterTarget 1..50, dailySleepTarget 1..24,
-//                  weeklyWorkoutTarget 1..30, weeklyMusicMinutesTarget 1..3000, currencySymbol <= 5)
+//   updatedAt: string (required, ISO-8601 UTC timestamp, size <= 64)
+//   settings: map (required: name non-empty <= 80, dailyWaterTarget 1..50, dailySleepTarget 1..24,
+//                  weeklyWorkoutTarget 1..30, weeklyMusicMinutesTarget 1..3000, currencySymbol non-empty <= 5;
+//                  optional: phoneNumber ^[0-9+\-() ]{0,24}$, defaultSmsAlerts bool,
+//                  ntfyTopic ^[a-zA-Z0-9_-]{0,64}$, theme 'light'|'dark', language 'en'|'ne')
 //   goals: list (required, size <= 200)
 //   habits: list (required, size <= 100)
 //   workouts: list (required, size <= 1000)
@@ -22,14 +24,25 @@ rules_version = '2';
 //   journalEntries: list (required, size <= 1000)
 //   reminders: list (required, size <= 500)
 //
+// Collection pailaConfig/announcement ->
+//   message: string (required, size <= 280)
+//   tone: string (required, 'info'|'sage'|'amber')
+//   active: bool (required)
+//   updatedAt: string (required, ISO-8601 UTC timestamp)
+//   updatedBy: string (required, email <= 254)
+//
 // Access Matrix:
 // Bootstrapped single admin: verified email 'pgaire.mail@gmail.com' (email_verified == true).
-// Collection pailaWorkspaces/{workspaceId}:
+// pailaWorkspaces/{workspaceId}:
 //   get:    owner OR verified admin
-//   list:   verified admin only (for Admin Portal overview)
+//   list:   verified admin only
 //   create: owner only (ownerId == request.auth.uid && isValidWorkspace)
 //   update: owner only (ownerId & version immutable && isValidWorkspace)
-//   delete: owner OR verified admin
+//   delete: owner OR verified admin (null-safe)
+// pailaConfig/announcement:
+//   get:    any authenticated user
+//   list:   denied
+//   create/update/delete: verified admin only (isValidAnnouncement)
 // All other paths: denied.
 
 service cloud.firestore {
@@ -44,8 +57,8 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated()
-        && request.auth.token.email == 'pgaire.mail@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.get('email', '') == 'pgaire.mail@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -54,6 +67,12 @@ service cloud.firestore {
 
     function isBoundedList(value, maxLen) {
       return value is list && value.size() <= maxLen;
+    }
+
+    function isIsoUtcTimestamp(val) {
+      return val is string
+        && val.size() <= 64
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}([.]\\d{1,6})?Z$');
     }
 
     function isValidSettings(s) {
@@ -74,16 +93,22 @@ service cloud.firestore {
           'weeklyMusicMinutesTarget',
           'currencySymbol',
           'phoneNumber',
-          'defaultSmsAlerts'
+          'defaultSmsAlerts',
+          'ntfyTopic',
+          'theme',
+          'language'
         ])
-        && s.name is string && s.name.size() > 0 && s.name.size() <= 80
-        && s.currencySymbol is string && s.currencySymbol.size() > 0 && s.currencySymbol.size() <= 5
+        && s.name is string && s.name.size() > 0 && s.name.size() <= 80 && s.name.matches('.*\\S.*')
+        && s.currencySymbol is string && s.currencySymbol.size() > 0 && s.currencySymbol.size() <= 5 && s.currencySymbol.matches('.*\\S.*')
         && s.dailyWaterTarget is number && s.dailyWaterTarget >= 1 && s.dailyWaterTarget <= 50
         && s.dailySleepTarget is number && s.dailySleepTarget >= 1 && s.dailySleepTarget <= 24
         && s.weeklyWorkoutTarget is number && s.weeklyWorkoutTarget >= 1 && s.weeklyWorkoutTarget <= 30
         && s.weeklyMusicMinutesTarget is number && s.weeklyMusicMinutesTarget >= 1 && s.weeklyMusicMinutesTarget <= 3000
-        && (!('phoneNumber' in s) || (s.phoneNumber is string && s.phoneNumber.size() <= 24))
-        && (!('defaultSmsAlerts' in s) || s.defaultSmsAlerts is bool);
+        && (!('phoneNumber' in s) || (s.phoneNumber is string && s.phoneNumber.matches('^[0-9+() -]{0,24}$')))
+        && (!('defaultSmsAlerts' in s) || s.defaultSmsAlerts is bool)
+        && (!('ntfyTopic' in s) || (s.ntfyTopic is string && s.ntfyTopic.matches('^[a-zA-Z0-9_-]{0,64}$')))
+        && (!('theme' in s) || (s.theme is string && s.theme in ['light', 'dark']))
+        && (!('language' in s) || (s.language is string && s.language in ['en', 'ne']));
     }
 
     function isValidWorkspace(data) {
@@ -129,7 +154,7 @@ service cloud.firestore {
         ])
         && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
         && data.version is int && data.version == 1
-        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64
+        && isIsoUtcTimestamp(data.updatedAt)
         && isValidSettings(data.settings)
         && isBoundedList(data.goals, 200)
         && isBoundedList(data.habits, 100)
@@ -147,6 +172,17 @@ service cloud.firestore {
         && isBoundedList(data.reminders, 500);
     }
 
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['message', 'tone', 'active', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['message', 'tone', 'active', 'updatedAt', 'updatedBy'])
+        && data.message is string && data.message.size() <= 280
+        && data.tone is string && data.tone in ['info', 'sage', 'amber']
+        && data.active is bool
+        && (!data.active || (data.message.size() > 0 && data.message.matches('.*\\S.*')))
+        && isIsoUtcTimestamp(data.updatedAt)
+        && data.updatedBy == 'admin';
+    }
+
     match /pailaWorkspaces/{workspaceId} {
       allow get: if isAdmin() || (isOwner(workspaceId) && (resource == null || resource.data.get('ownerId', '') == request.auth.uid));
       allow list: if isAdmin();
@@ -158,6 +194,13 @@ service cloud.firestore {
         && areImmutableFieldsUnchanged(['ownerId', 'version'])
         && isValidWorkspace(request.resource.data);
       allow delete: if isAdmin() || (isOwner(workspaceId) && (resource == null || resource.data.get('ownerId', '') == request.auth.uid));
+    }
+
+    match /pailaConfig/announcement {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidAnnouncement(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     match /{document=**} {

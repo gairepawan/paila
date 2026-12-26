@@ -1,18 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Bell, Download, Globe, Moon, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
 import { usePaila } from '../store/usePailaStore';
 import { SectionHeader } from '../components/UI';
 import { PailaLogoMark } from '../components/PailaLogo';
 
 export const SettingsPage: React.FC = () => {
-  const { state, update, exportBackup, importBackup, resetToDemo, clearAllData, notify } = usePaila();
+  const {
+    state,
+    theme,
+    setTheme,
+    language,
+    setLanguage,
+    update,
+    sendNtfyNotification,
+    exportBackup,
+    importBackup,
+    resetToDemo,
+    clearAllData,
+    notify,
+  } = usePaila();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState('');
   const [phoneDraft, setPhoneDraft] = useState(state.settings.phoneNumber ?? '');
+  const [ntfyDraft, setNtfyDraft] = useState(state.settings.ntfyTopic ?? '');
+  const [sendingTest, setSendingTest] = useState(false);
 
   useEffect(() => {
     setPhoneDraft(state.settings.phoneNumber ?? '');
   }, [state.settings.phoneNumber]);
+
+  useEffect(() => {
+    setNtfyDraft(state.settings.ntfyTopic ?? '');
+  }, [state.settings.ntfyTopic]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setImportError('');
@@ -24,6 +43,23 @@ export const SettingsPage: React.FC = () => {
     e.target.value = '';
   };
 
+  const handleTestNtfy = async () => {
+    setSendingTest(true);
+    const cleaned = ntfyDraft.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (cleaned !== (state.settings.ntfyTopic ?? '')) {
+      setNtfyDraft(cleaned);
+      update('settings', (s) => ({ ...s, ntfyTopic: cleaned }));
+    }
+    const res = await sendNtfyNotification(
+      cleaned,
+      'Paila. Test Alert',
+      'Small steps. A meaningful life. Push alerts are connected!'
+    );
+    setSendingTest(false);
+    if (res.ok) notify('Test notification sent to your ntfy app!');
+    else notify(res.error ?? 'Could not send test alert');
+  };
+
   return (
     <div className="space-y-6 animate-fade-up">
       <SectionHeader
@@ -33,99 +69,162 @@ export const SettingsPage: React.FC = () => {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Targets Form */}
-        <div className="paila-card p-5 lg:col-span-2 space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-[#1E352B]">Personal Targets</h2>
-            <p className="text-xs text-[#5A7263]">Tune the daily and weekly goals shown on your Today view.</p>
-          </div>
+        <div className="paila-card p-5 lg:col-span-2 space-y-6">
+          {/* Appearance & Language */}
+          <div className="space-y-3">
+            <h2 className="text-base font-bold text-[#1E352B]">Appearance & Language</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#1E352B] flex items-center gap-2">
+                  {theme === 'dark' ? <Moon className="w-4 h-4 text-[#2F5541]" /> : <Sun className="w-4 h-4 text-[#2F5541]" />}
+                  Theme
+                </span>
+                <div className="inline-flex rounded-lg bg-[#E7E4D8] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setTheme('light')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      theme === 'light' ? 'bg-white text-[#1E352B] shadow-xs' : 'text-[#5A7263]'
+                    }`}
+                  >
+                    Light
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTheme('dark')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      theme === 'dark' ? 'bg-[#2F5541] text-[#F8F7F2] shadow-xs' : 'text-[#5A7263]'
+                    }`}
+                  >
+                    Dark
+                  </button>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="paila-label">Your Name</label>
-              <input
-                className="paila-input"
-                value={state.settings.name}
-                onChange={(e) => update('settings', (s) => ({ ...s, name: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="paila-label">Currency Symbol</label>
-              <input
-                className="paila-input"
-                maxLength={3}
-                value={state.settings.currencySymbol}
-                onChange={(e) => update('settings', (s) => ({ ...s, currencySymbol: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="paila-label">Daily Water Goal (glasses)</label>
-              <input
-                type="number"
-                min={1}
-                className="paila-input"
-                value={state.settings.dailyWaterTarget}
-                onChange={(e) =>
-                  update('settings', (s) => ({ ...s, dailyWaterTarget: Math.max(1, Number(e.target.value)) }))
-                }
-              />
-            </div>
-            <div>
-              <label className="paila-label">Daily Sleep Goal (hours)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={4}
-                max={12}
-                className="paila-input"
-                value={state.settings.dailySleepTarget}
-                onChange={(e) =>
-                  update('settings', (s) => ({ ...s, dailySleepTarget: Math.max(1, Number(e.target.value)) }))
-                }
-              />
-            </div>
-            <div>
-              <label className="paila-label">Weekly Gym Target (sessions)</label>
-              <input
-                type="number"
-                min={1}
-                max={14}
-                className="paila-input"
-                value={state.settings.weeklyWorkoutTarget}
-                onChange={(e) =>
-                  update('settings', (s) => ({ ...s, weeklyWorkoutTarget: Math.max(1, Number(e.target.value)) }))
-                }
-              />
-            </div>
-            <div>
-              <label className="paila-label">Weekly Music Target (minutes)</label>
-              <input
-                type="number"
-                min={10}
-                step={10}
-                className="paila-input"
-                value={state.settings.weeklyMusicMinutesTarget}
-                onChange={(e) =>
-                  update('settings', (s) => ({
-                    ...s,
-                    weeklyMusicMinutesTarget: Math.max(10, Number(e.target.value)),
-                  }))
-                }
-              />
+              <div className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#1E352B] flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#2F5541]" />
+                  Language
+                </span>
+                <div className="inline-flex rounded-lg bg-[#E7E4D8] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setLanguage('en')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      language === 'en' ? 'bg-white text-[#1E352B] shadow-xs' : 'text-[#5A7263]'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLanguage('ne')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold font-nepali cursor-pointer ${
+                      language === 'ne' ? 'bg-[#2F5541] text-[#F8F7F2] shadow-xs' : 'text-[#5A7263]'
+                    }`}
+                  >
+                    नेपाली
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Text Alerts (SMS) */}
-          <div className="pt-4 border-t border-[#ECEAE1] space-y-3">
+          {/* Personal Targets */}
+          <div className="pt-4 border-t border-[#ECEAE1] space-y-4">
             <div>
-              <h2 className="text-base font-bold text-[#1E352B]">Text Alerts (SMS)</h2>
+              <h2 className="text-base font-bold text-[#1E352B]">Personal Targets</h2>
+              <p className="text-xs text-[#5A7263]">Tune the daily and weekly goals shown on your Today view.</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="paila-label">Your Name</label>
+                <input
+                  className="paila-input"
+                  value={state.settings.name}
+                  onChange={(e) => update('settings', (s) => ({ ...s, name: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="paila-label">Currency Symbol</label>
+                <input
+                  className="paila-input"
+                  maxLength={3}
+                  value={state.settings.currencySymbol}
+                  onChange={(e) => update('settings', (s) => ({ ...s, currencySymbol: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="paila-label">Daily Water Goal (glasses)</label>
+                <input
+                  type="number"
+                  min={1}
+                  className="paila-input"
+                  value={state.settings.dailyWaterTarget}
+                  onChange={(e) =>
+                    update('settings', (s) => ({ ...s, dailyWaterTarget: Math.max(1, Number(e.target.value)) }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="paila-label">Daily Sleep Goal (hours)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={4}
+                  max={12}
+                  className="paila-input"
+                  value={state.settings.dailySleepTarget}
+                  onChange={(e) =>
+                    update('settings', (s) => ({ ...s, dailySleepTarget: Math.max(1, Number(e.target.value)) }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="paila-label">Weekly Gym Target (sessions)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={14}
+                  className="paila-input"
+                  value={state.settings.weeklyWorkoutTarget}
+                  onChange={(e) =>
+                    update('settings', (s) => ({ ...s, weeklyWorkoutTarget: Math.max(1, Number(e.target.value)) }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="paila-label">Weekly Music Target (minutes)</label>
+                <input
+                  type="number"
+                  min={10}
+                  step={10}
+                  className="paila-input"
+                  value={state.settings.weeklyMusicMinutesTarget}
+                  onChange={(e) =>
+                    update('settings', (s) => ({
+                      ...s,
+                      weeklyMusicMinutesTarget: Math.max(10, Number(e.target.value)),
+                    }))
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Text & Free Push Alerts */}
+          <div className="pt-4 border-t border-[#ECEAE1] space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-[#1E352B]">Text & Free Push Alerts</h2>
               <p className="text-xs text-[#5A7263]">
-                Save your mobile number and choose whether new reminders turn text alerts on by default.
+                Use free <strong>ntfy.sh</strong> push alerts right away on iPhone/Android, or save your phone number for a Twilio SMS backend worker.
               </p>
             </div>
+
             <div className="flex flex-col sm:flex-row gap-2.5 sm:items-end">
               <div className="flex-1">
-                <label className="paila-label">Mobile Phone Number</label>
+                <label className="paila-label">Mobile Phone Number (SMS)</label>
                 <input
                   type="tel"
                   className="paila-input"
@@ -141,18 +240,53 @@ export const SettingsPage: React.FC = () => {
                   const cleaned = phoneDraft.trim().replace(/[^0-9+\-() ]/g, '').slice(0, 24);
                   setPhoneDraft(cleaned);
                   update('settings', (s) => ({ ...s, phoneNumber: cleaned }));
-                  notify(cleaned ? 'Phone number saved for text alerts' : 'Phone number cleared');
+                  notify(cleaned ? 'Phone number saved' : 'Phone number cleared');
                 }}
-                className="paila-btn-primary sm:mb-[1px]"
+                className="paila-btn-secondary sm:mb-[1px]"
               >
                 Save Number
               </button>
             </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:items-end">
+              <div className="flex-1">
+                <label className="paila-label">Free Push Topic (ntfy.sh)</label>
+                <input
+                  type="text"
+                  className="paila-input"
+                  maxLength={64}
+                  placeholder="my-private-paila-topic-9x2"
+                  value={ntfyDraft}
+                  onChange={(e) => setNtfyDraft(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned = ntfyDraft.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+                  setNtfyDraft(cleaned);
+                  update('settings', (s) => ({ ...s, ntfyTopic: cleaned }));
+                  notify(cleaned ? 'ntfy topic saved' : 'ntfy topic cleared');
+                }}
+                className="paila-btn-secondary sm:mb-[1px]"
+              >
+                Save Topic
+              </button>
+              <button
+                type="button"
+                disabled={sendingTest || !ntfyDraft.trim()}
+                onClick={() => void handleTestNtfy()}
+                className="paila-btn-primary sm:mb-[1px] disabled:opacity-50"
+              >
+                <Bell className="w-3.5 h-3.5" /> {sendingTest ? 'Sending...' : 'Send Test'}
+              </button>
+            </div>
+
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7]">
               <div>
-                <div className="text-xs font-semibold text-[#1E352B]">Enable text alerts by default</div>
+                <div className="text-xs font-semibold text-[#1E352B]">Enable alerts by default</div>
                 <div className="text-[11px] text-[#5A7263]">
-                  New reminders will start with SMS ON (you can toggle each reminder anytime).
+                  New reminders start with SMS/alert ON (toggle each reminder anytime).
                 </div>
               </div>
               <button
@@ -175,10 +309,11 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
             <p className="text-[11px] text-[#6B7E72] leading-relaxed">
-              Note: Saving your number and per-reminder preferences is live now. Sending actual SMS messages to your phone requires connecting a backend SMS provider (such as Twilio) with a scheduled sender so API credentials stay private.
+              Tip: Install the free <strong>ntfy</strong> app on your phone, subscribe to a hard-to-guess topic name, enter it above, and tap <strong>Send Test</strong>. A Cloudflare Worker template for scheduled Twilio SMS or ntfy cron reminders is included in <code>scripts/reminder-notifier/</code>.
             </p>
           </div>
 
+          {/* Account Data & Backup */}
           <div className="pt-4 border-t border-[#ECEAE1] space-y-3">
             <h2 className="text-base font-bold text-[#1E352B]">Account Data & Backup</h2>
             <p className="text-xs text-[#5A7263]">
@@ -188,20 +323,10 @@ export const SettingsPage: React.FC = () => {
               <button type="button" onClick={exportBackup} className="paila-btn-primary">
                 <Download className="w-4 h-4" /> Export JSON Backup
               </button>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="paila-btn-secondary"
-              >
+              <button type="button" onClick={() => fileRef.current?.click()} className="paila-btn-secondary">
                 <Upload className="w-4 h-4" /> Import JSON Backup
               </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="application/json,.json"
-                className="hidden"
-                onChange={handleFile}
-              />
+              <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={handleFile} />
             </div>
             {importError && <p className="text-xs text-[#B45646] font-medium">{importError}</p>}
 

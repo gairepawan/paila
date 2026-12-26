@@ -5,6 +5,7 @@ import {
   Clock,
   MessageSquare,
   MessageSquareOff,
+  Pencil,
   Phone,
   Plus,
   Repeat,
@@ -26,9 +27,10 @@ const CATEGORIES: (GoalCategory | 'Reminder')[] = [
 ];
 
 export const RemindersPage: React.FC = () => {
-  const { state, update, notify } = usePaila();
+  const { state, update, toggleReminder, notify } = usePaila();
   const [tab, setTab] = useState<'today' | 'upcoming' | 'overdue' | 'completed'>('today');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Reminder | null>(null);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [phoneDraft, setPhoneDraft] = useState(state.settings.phoneNumber ?? '');
 
@@ -55,41 +57,66 @@ export const RemindersPage: React.FC = () => {
   const smsEnabledCount = state.reminders.filter((r) => !r.done && r.smsAlert).length;
 
   const openNewReminder = () => {
+    setEditing(null);
+    setTitle('');
+    setCategory('Personal');
     setDueDate(tab === 'upcoming' ? offsetDate(1) : toISODate());
+    setDueTime('09:00');
+    setPriority('medium');
+    setRecurrence('none');
+    setNotes('');
     setSmsAlert(Boolean(state.settings.defaultSmsAlerts));
+    setModalOpen(true);
+  };
+
+  const openEditReminder = (r: Reminder) => {
+    setEditing(r);
+    setTitle(r.title);
+    setCategory(r.category);
+    setDueDate(r.dueDate);
+    setDueTime(r.dueTime);
+    setPriority(r.priority);
+    setRecurrence(r.recurrence);
+    setNotes(r.notes);
+    setSmsAlert(Boolean(r.smsAlert));
     setModalOpen(true);
   };
 
   const saveReminder = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    update('reminders', (prev) => [
-      {
-        id: uid('rem'),
-        title: title.trim(),
-        category,
-        dueDate,
-        dueTime,
-        priority,
-        recurrence,
-        done: false,
-        notes,
-        smsAlert,
-      },
-      ...prev,
-    ]);
-    setTitle('');
-    setNotes('');
-    setModalOpen(false);
-    if (smsAlert && !savedPhone) {
-      notify('Reminder added — add your phone number to enable text alerts');
+    if (editing) {
+      update('reminders', (prev) =>
+        prev.map((r) =>
+          r.id === editing.id
+            ? { ...r, title: title.trim(), category, dueDate, dueTime, priority, recurrence, notes, smsAlert }
+            : r
+        )
+      );
+      notify('Reminder updated');
     } else {
-      notify(smsAlert ? 'Reminder added with text alert ON' : 'Reminder added');
+      update('reminders', (prev) => [
+        {
+          id: uid('rem'),
+          title: title.trim(),
+          category,
+          dueDate,
+          dueTime,
+          priority,
+          recurrence,
+          done: false,
+          notes,
+          smsAlert,
+        },
+        ...prev,
+      ]);
+      if (smsAlert && !savedPhone) {
+        notify('Reminder added — add your phone number to enable text alerts');
+      } else {
+        notify(smsAlert ? 'Reminder added with text alert ON' : 'Reminder added');
+      }
     }
-  };
-
-  const toggleDone = (id: string) => {
-    update('reminders', (prev) => prev.map((r) => (r.id === id ? { ...r, done: !r.done } : r)));
+    setModalOpen(false);
   };
 
   const toggleSmsAlert = (id: string) => {
@@ -133,13 +160,9 @@ export const RemindersPage: React.FC = () => {
       <SectionHeader
         overline="Gentle Nudges"
         title="Reminders"
-        subtitle="Stay on top of follow-ups, lessons, workouts, and quiet daily promises."
+        subtitle="Checking off daily, weekly, or monthly reminders automatically schedules the next one."
         action={
-          <button
-            type="button"
-            onClick={openNewReminder}
-            className="paila-btn-primary"
-          >
+          <button type="button" onClick={openNewReminder} className="paila-btn-primary">
             <Plus className="w-4 h-4" /> New Reminder
           </button>
         }
@@ -153,16 +176,15 @@ export const RemindersPage: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-bold text-[#1E352B]">Text Alerts (SMS)</span>
+              <span className="text-sm font-bold text-[#1E352B]">Text & Push Alerts</span>
               <Badge tone={savedPhone ? 'forest' : 'amber'}>
-                {savedPhone ? savedPhone : 'No phone saved'}
+                {savedPhone || 'No phone saved'}
               </Badge>
-              {smsEnabledCount > 0 && (
-                <Badge tone="sage">{smsEnabledCount} active</Badge>
-              )}
+              {state.settings.ntfyTopic && <Badge tone="water">ntfy ready</Badge>}
+              {smsEnabledCount > 0 && <Badge tone="sage">{smsEnabledCount} active</Badge>}
             </div>
             <p className="text-xs text-[#5A7263] mt-0.5">
-              Toggle text alerts on or off for any reminder below. Live SMS delivery requires connecting an SMS sender (e.g., Twilio) on a backend server.
+              Toggle alerts on any reminder below. Configure instant free push alerts (ntfy) or your phone number in Settings.
             </p>
           </div>
         </div>
@@ -178,7 +200,8 @@ export const RemindersPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="flex gap-2 flex-wrap">
+      {/* Even 2x2 grid on mobile, row on desktop */}
+      <div className="grid grid-cols-2 sm:flex gap-2">
         {(
           [
             ['overdue', 'Overdue', buckets.overdue.length],
@@ -191,13 +214,13 @@ export const RemindersPage: React.FC = () => {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between sm:justify-center gap-2 transition-colors cursor-pointer ${
               tab === key
                 ? 'bg-[#2F5541] text-[#F8F7F2]'
                 : 'bg-[#F1EFE6] text-[#5A7263] hover:bg-[#E7E4D8]'
             }`}
           >
-            {label}
+            <span>{label}</span>
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
                 tab === key
@@ -233,7 +256,7 @@ export const RemindersPage: React.FC = () => {
                 <div className="flex items-start gap-3 min-w-0">
                   <button
                     type="button"
-                    onClick={() => toggleDone(r.id)}
+                    onClick={() => toggleReminder(r.id)}
                     className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
                       r.done
                         ? 'bg-[#2F5541] border-[#2F5541] text-white'
@@ -263,13 +286,13 @@ export const RemindersPage: React.FC = () => {
                       {smsOn && (
                         <Badge tone={savedPhone ? 'forest' : 'amber'}>
                           <MessageSquare className="w-3 h-3" />
-                          {savedPhone ? 'Text alert ON' : 'Text ON · needs phone'}
+                          {savedPhone ? 'Alert ON' : 'ON · needs phone'}
                         </Badge>
                       )}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-start">
+                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-start flex-wrap">
                   <button
                     type="button"
                     role="switch"
@@ -281,7 +304,6 @@ export const RemindersPage: React.FC = () => {
                         ? 'bg-[#2F5541] border-[#2F5541] text-[#F8F7F2]'
                         : 'bg-[#F8F7F2] border-[#E3E1D7] text-[#5A7263] hover:border-[#2F5541]/40'
                     }`}
-                    title={smsOn ? 'Turn off text alert' : 'Turn on text alert'}
                   >
                     {smsOn ? <MessageSquare className="w-3.5 h-3.5" /> : <MessageSquareOff className="w-3.5 h-3.5" />}
                     <span>{smsOn ? 'SMS ON' : 'SMS OFF'}</span>
@@ -297,6 +319,14 @@ export const RemindersPage: React.FC = () => {
                   )}
                   <button
                     type="button"
+                    onClick={() => openEditReminder(r)}
+                    className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#F1EFE6] hover:text-[#1E352B] cursor-pointer"
+                    aria-label="Edit reminder"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => update('reminders', (prev) => prev.filter((x) => x.id !== r.id))}
                     className="p-1.5 rounded-lg text-[#5A7263] hover:bg-[#FBECE9] hover:text-[#B45646] cursor-pointer"
                     aria-label="Delete reminder"
@@ -310,8 +340,12 @@ export const RemindersPage: React.FC = () => {
         </div>
       )}
 
-      {/* New Reminder Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="New Reminder">
+      {/* New / Edit Reminder Modal */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Edit Reminder' : 'New Reminder'}
+      >
         <form onSubmit={saveReminder} className="space-y-3.5">
           <div>
             <label className="paila-label">Title</label>
@@ -353,7 +387,6 @@ export const RemindersPage: React.FC = () => {
             </select>
           </div>
 
-          {/* Text Alert (SMS) Toggle Switch */}
           <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7]">
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#1E352B] flex items-center gap-1.5">
@@ -387,7 +420,7 @@ export const RemindersPage: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModalOpen(false)} className="paila-btn-secondary">Cancel</button>
-            <button type="submit" className="paila-btn-primary">Save Reminder</button>
+            <button type="submit" className="paila-btn-primary">{editing ? 'Save Changes' : 'Save Reminder'}</button>
           </div>
         </form>
       </Modal>
@@ -413,15 +446,11 @@ export const RemindersPage: React.FC = () => {
             />
           </div>
           <p className="text-[11px] text-[#5A7263] leading-relaxed">
-            Your number is stored privately in your account. Note that sending live SMS messages requires connecting an SMS provider (like Twilio) on a backend scheduler.
+            Your number is stored privately in your account. For instant free push alerts right now, add an ntfy topic in Settings & Backup.
           </p>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setPhoneModalOpen(false)} className="paila-btn-secondary">
-              Cancel
-            </button>
-            <button type="submit" className="paila-btn-primary">
-              Save Number
-            </button>
+            <button type="button" onClick={() => setPhoneModalOpen(false)} className="paila-btn-secondary">Cancel</button>
+            <button type="submit" className="paila-btn-primary">Save Number</button>
           </div>
         </form>
       </Modal>

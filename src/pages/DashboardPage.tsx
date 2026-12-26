@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -10,6 +10,7 @@ import {
   Flame,
   Music,
   Plus,
+  Sparkles,
   Target,
   BookOpen,
 } from 'lucide-react';
@@ -23,21 +24,29 @@ import {
 } from 'recharts';
 import { NavRoute } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
+import { COPY, getLocalizedGreeting } from '../utils/i18n';
 import {
   computeStreak,
   formatFriendlyDate,
   formatShortDate,
   formatWeekdayShort,
-  getGreeting,
   lastNDays,
   toISODate,
+  uid,
 } from '../utils/dates';
 import { Badge, ProgressBar, ProgressRing, categoryTone } from '../components/UI';
 
 export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> = ({ onNavigate }) => {
-  const { state, user, update, notify } = usePaila();
+  const { state, user, language, update, toggleReminder, notify } = usePaila();
+  const copy = COPY[language];
   const today = toISODate();
   const last7 = lastNDays(7);
+
+  // 60-second daily check-in state
+  const [checkFocus, setCheckFocus] = useState('');
+  const [checkWin, setCheckWin] = useState('');
+  const [checkGratitude, setCheckGratitude] = useState('');
+  const [checkOpen, setCheckOpen] = useState(false);
 
   // Habits today
   const habitsDoneToday = state.habits.filter((h) => h.completedDates.includes(today)).length;
@@ -103,9 +112,28 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
     );
   };
 
-  const toggleReminder = (id: string) => {
-    update('reminders', (prev) => prev.map((r) => (r.id === id ? { ...r, done: !r.done } : r)));
-    notify('Reminder updated');
+  const saveQuickCheckIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkFocus.trim() && !checkWin.trim() && !checkGratitude.trim()) return;
+    update('journalEntries', (prev) => [
+      {
+        id: uid('jr'),
+        date: today,
+        kind: 'daily',
+        mood: todayHealth?.mood ?? 4,
+        gratitude: checkGratitude.trim(),
+        win: checkWin.trim(),
+        nextStep: checkFocus.trim(),
+        content: '',
+        tags: ['check-in'],
+      },
+      ...prev,
+    ]);
+    setCheckFocus('');
+    setCheckWin('');
+    setCheckGratitude('');
+    setCheckOpen(false);
+    if (user) notify('Daily check-in saved to Journal');
   };
 
   const addWaterGlass = () => {
@@ -127,7 +155,7 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
         },
       ];
     });
-    notify('+1 glass of water logged');
+    if (user) notify('+1 glass of water logged');
   };
 
   const readingNow = state.books.find((b) => b.status === 'reading');
@@ -152,11 +180,11 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] mt-2">
               {user && state.settings.name && state.settings.name !== 'Friend'
-                ? `${getGreeting()}, ${state.settings.name}.`
-                : `${getGreeting()}.`}
+                ? `${getLocalizedGreeting(language)}, ${state.settings.name}.`
+                : `${getLocalizedGreeting(language)}.`}
             </h1>
             <p className="text-sm sm:text-[15px] text-[#E6EDE2] mt-1.5 max-w-xl">
-              Small steps. A meaningful life. One step at a time.
+              {copy.taglineShort}
             </p>
             <div className="mt-4 pt-3.5 border-t border-white/15 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-nepali text-sm font-medium text-[#DCE6C1]">
@@ -271,6 +299,64 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
             </div>
           </div>
         </button>
+      </div>
+
+      {/* 60-Second Daily Check-In */}
+      <div className="paila-card p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#EDF2E6] text-[#2F5541] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[#1E352B]">{copy.checkInTitle}</h2>
+              <p className="text-xs text-[#5A7263] truncate">{copy.checkInSubtitle}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCheckOpen((v) => !v)}
+            className="paila-btn-secondary !py-1.5 !px-3 !text-xs shrink-0"
+          >
+            {checkOpen ? 'Close' : 'Check In'}
+          </button>
+        </div>
+        {checkOpen && (
+          <form onSubmit={saveQuickCheckIn} className="mt-4 pt-4 border-t border-[#ECEAE1] grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="paila-label">{copy.morningFocus}</label>
+              <input
+                className="paila-input"
+                placeholder="One calm step..."
+                value={checkFocus}
+                onChange={(e) => setCheckFocus(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="paila-label">{copy.eveningWin}</label>
+              <input
+                className="paila-input"
+                placeholder="Even a small win..."
+                value={checkWin}
+                onChange={(e) => setCheckWin(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="paila-label">{copy.eveningGratitude}</label>
+              <input
+                className="paila-input"
+                placeholder="Something simple..."
+                value={checkGratitude}
+                onChange={(e) => setCheckGratitude(e.target.value)}
+              />
+            </div>
+            <div className="md:col-span-3 flex justify-end">
+              <button type="submit" className="paila-btn-primary !py-2 !text-xs">
+                {copy.saveCheckIn}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Main Two-Column Grid */}

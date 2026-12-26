@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Music, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Music, Pause, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip, CartesianGrid } from 'recharts';
 import { MusicPiece } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
@@ -15,8 +15,9 @@ export const MusicPage: React.FC = () => {
   const [timerInstrument, setTimerInstrument] = useState('Acoustic Guitar');
   const [timerFocus, setTimerFocus] = useState('Lesson review & slow tempo');
 
-  // Add piece modal
+  // Add / edit piece modal
   const [pieceModal, setPieceModal] = useState(false);
+  const [editingPiece, setEditingPiece] = useState<MusicPiece | null>(null);
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [instrument, setInstrument] = useState('Acoustic Guitar');
@@ -56,29 +57,62 @@ export const MusicPage: React.FC = () => {
     notify(`Logged ${mins} min of practice`);
   };
 
+  const openEditPiece = (p: MusicPiece) => {
+    setEditingPiece(p);
+    setTitle(p.title);
+    setArtist(p.artist);
+    setInstrument(p.instrument);
+    setLevel(p.level);
+    setCurrentBpm(p.currentBpm);
+    setTargetBpm(p.targetBpm);
+    setLessonNotes(p.lessonNotes);
+    setPieceModal(true);
+  };
+
   const savePiece = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    update('musicPieces', (prev) => [
-      {
-        id: uid('mus'),
-        title: title.trim(),
-        artist: artist.trim() || 'Lesson Study',
-        instrument,
-        level,
-        progress: 10,
-        currentBpm: Number(currentBpm) || 60,
-        targetBpm: Number(targetBpm) || 100,
-        status: 'learning',
-        lessonNotes,
-      },
-      ...prev,
-    ]);
+    if (editingPiece) {
+      update('musicPieces', (prev) =>
+        prev.map((p) =>
+          p.id === editingPiece.id
+            ? {
+                ...p,
+                title: title.trim(),
+                artist: artist.trim() || 'Lesson Study',
+                instrument,
+                level,
+                currentBpm: Number(currentBpm) || 60,
+                targetBpm: Number(targetBpm) || 100,
+                lessonNotes,
+              }
+            : p
+        )
+      );
+      notify('Piece updated');
+    } else {
+      update('musicPieces', (prev) => [
+        {
+          id: uid('mus'),
+          title: title.trim(),
+          artist: artist.trim() || 'Lesson Study',
+          instrument,
+          level,
+          progress: 10,
+          currentBpm: Number(currentBpm) || 60,
+          targetBpm: Number(targetBpm) || 100,
+          status: 'learning',
+          lessonNotes,
+        },
+        ...prev,
+      ]);
+      notify('Piece added to repertoire');
+    }
     setPieceModal(false);
+    setEditingPiece(null);
     setTitle('');
     setArtist('');
     setLessonNotes('');
-    notify('Piece added to repertoire');
   };
 
   const adjustPieceProgress = (id: string, delta: number) => {
@@ -240,14 +274,24 @@ export const MusicPage: React.FC = () => {
                       </Badge>
                       <Badge tone="sage">{p.level}</Badge>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => update('musicPieces', (prev) => prev.filter((x) => x.id !== p.id))}
-                      className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
-                      aria-label="Delete piece"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditPiece(p)}
+                        className="p-1 text-[#8A978F] hover:text-[#1E352B] cursor-pointer"
+                        aria-label="Edit piece"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => update('musicPieces', (prev) => prev.filter((x) => x.id !== p.id))}
+                        className="p-1 text-[#8A978F] hover:text-[#B45646] cursor-pointer"
+                        aria-label="Delete piece"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <h3 className="text-base font-bold text-[#1E352B] mt-2">{p.title}</h3>
                   <div className="text-xs text-[#5A7263]">
@@ -315,7 +359,14 @@ export const MusicPage: React.FC = () => {
       )}
 
       {/* Add Piece Modal */}
-      <Modal open={pieceModal} onClose={() => setPieceModal(false)} title="Add Music Piece">
+      <Modal
+        open={pieceModal}
+        onClose={() => {
+          setPieceModal(false);
+          setEditingPiece(null);
+        }}
+        title={editingPiece ? 'Edit Music Piece' : 'Add Music Piece'}
+      >
         <form onSubmit={savePiece} className="space-y-3.5">
           <div>
             <label className="paila-label">Song / Exercise Title</label>

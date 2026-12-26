@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Bell,
   BookOpen,
@@ -9,11 +9,15 @@ import {
   GraduationCap,
   HeartPulse,
   Home,
+  Megaphone,
   Menu,
+  Moon,
   Music,
   PiggyBank,
+  Search,
   Settings,
   ShieldCheck,
+  Sun,
   Target,
   X,
 } from 'lucide-react';
@@ -22,63 +26,78 @@ import { isAdminEmail, isAdminUser } from './firebase';
 import { PailaProvider, usePaila } from './store/usePailaStore';
 import { PailaWordmark } from './components/PailaLogo';
 import { AuthModal } from './components/AuthModal';
+import { CommandPalette } from './components/CommandPalette';
+import { COPY, GROUP_LABELS, NAV_LABELS } from './utils/i18n';
 import { toISODate } from './utils/dates';
-import { DashboardPage } from './pages/DashboardPage';
-import { GoalsPage } from './pages/GoalsPage';
-import { HabitsPage } from './pages/HabitsPage';
-import { GymPage } from './pages/GymPage';
-import { JobsPage } from './pages/JobsPage';
-import { MusicPage } from './pages/MusicPage';
-import { LearningPage } from './pages/LearningPage';
-import { HealthPage } from './pages/HealthPage';
-import { FinancePage } from './pages/FinancePage';
-import { ReadingPage } from './pages/ReadingPage';
-import { JournalPage } from './pages/JournalPage';
-import { RemindersPage } from './pages/RemindersPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AdminPage } from './pages/AdminPage';
+
+// Lazy-loaded route chunks for much faster initial mobile load
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const GoalsPage = lazy(() => import('./pages/GoalsPage').then((m) => ({ default: m.GoalsPage })));
+const HabitsPage = lazy(() => import('./pages/HabitsPage').then((m) => ({ default: m.HabitsPage })));
+const GymPage = lazy(() => import('./pages/GymPage').then((m) => ({ default: m.GymPage })));
+const JobsPage = lazy(() => import('./pages/JobsPage').then((m) => ({ default: m.JobsPage })));
+const MusicPage = lazy(() => import('./pages/MusicPage').then((m) => ({ default: m.MusicPage })));
+const LearningPage = lazy(() => import('./pages/LearningPage').then((m) => ({ default: m.LearningPage })));
+const HealthPage = lazy(() => import('./pages/HealthPage').then((m) => ({ default: m.HealthPage })));
+const FinancePage = lazy(() => import('./pages/FinancePage').then((m) => ({ default: m.FinancePage })));
+const ReadingPage = lazy(() => import('./pages/ReadingPage').then((m) => ({ default: m.ReadingPage })));
+const JournalPage = lazy(() => import('./pages/JournalPage').then((m) => ({ default: m.JournalPage })));
+const RemindersPage = lazy(() => import('./pages/RemindersPage').then((m) => ({ default: m.RemindersPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 interface NavItem {
   id: NavRoute;
-  label: string;
   icon: React.FC<{ className?: string }>;
 }
 
-const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+const NAV_GROUPS: { key: 'daily' | 'core' | 'growth'; items: NavItem[] }[] = [
   {
-    title: 'Daily',
+    key: 'daily',
     items: [
-      { id: 'dashboard', label: 'Today', icon: Home },
-      { id: 'reminders', label: 'Reminders', icon: Bell },
+      { id: 'dashboard', icon: Home },
+      { id: 'reminders', icon: Bell },
     ],
   },
   {
-    title: 'Core Life',
+    key: 'core',
     items: [
-      { id: 'goals', label: 'Personal Goals', icon: Target },
-      { id: 'habits', label: 'Habits & Streaks', icon: Flame },
-      { id: 'gym', label: 'Gym Tracker', icon: Dumbbell },
-      { id: 'jobs', label: 'Jobs & Leads', icon: Briefcase },
-      { id: 'music', label: 'Music Lessons', icon: Music },
+      { id: 'goals', icon: Target },
+      { id: 'habits', icon: Flame },
+      { id: 'gym', icon: Dumbbell },
+      { id: 'jobs', icon: Briefcase },
+      { id: 'music', icon: Music },
     ],
   },
   {
-    title: 'Growth & Balance',
+    key: 'growth',
     items: [
-      { id: 'learning', label: 'Learning & Certs', icon: GraduationCap },
-      { id: 'health', label: 'Health & Sleep', icon: HeartPulse },
-      { id: 'finance', label: 'Finance & Savings', icon: PiggyBank },
-      { id: 'reading', label: 'Reading & Books', icon: BookOpen },
-      { id: 'journal', label: 'Journal & Review', icon: BookText },
+      { id: 'learning', icon: GraduationCap },
+      { id: 'health', icon: HeartPulse },
+      { id: 'finance', icon: PiggyBank },
+      { id: 'reading', icon: BookOpen },
+      { id: 'journal', icon: BookText },
     ],
   },
 ];
+
+const PageFallback: React.FC = () => (
+  <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#5A7263]">
+    <div className="w-7 h-7 rounded-full border-2 border-[#DCE6C1] border-t-[#2F5541] animate-spin" />
+    <span className="text-xs font-medium">Loading...</span>
+  </div>
+);
 
 const AppShell: React.FC = () => {
   const {
     state,
     user,
     syncStatus,
+    theme,
+    setTheme,
+    language,
+    setLanguage,
+    announcement,
     authModalOpen,
     authModalMode,
     openAuthModal,
@@ -91,9 +110,26 @@ const AppShell: React.FC = () => {
   } = usePaila();
   const [route, setRoute] = useState<NavRoute>('dashboard');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [dismissedAnnAt, setDismissedAnnAt] = useState<string | null>(null);
+
+  const labels = NAV_LABELS[language];
+  const groupLabels = GROUP_LABELS[language];
+  const copy = COPY[language];
 
   const today = toISODate();
   const pendingReminders = state.reminders.filter((r) => !r.done && r.dueDate <= today).length;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const navigate = (next: NavRoute) => {
     setRoute(next);
@@ -120,19 +156,64 @@ const AppShell: React.FC = () => {
     }
   };
 
+  const showAnnouncement = Boolean(
+    announcement?.active && announcement.message && dismissedAnnAt !== announcement.updatedAt
+  );
+
   const SidebarContent = (
     <div className="flex flex-col h-full">
-      <div className="px-5 pt-5 pb-4">
+      <div className="px-5 pt-5 pb-3 flex items-center justify-between gap-2">
         <button type="button" onClick={() => navigate('dashboard')} className="cursor-pointer text-left">
           <PailaWordmark />
         </button>
       </div>
 
+      {/* Quick search + Theme/Language compact bar */}
+      <div className="px-3 mb-3 space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerOpen(false);
+            setPaletteOpen(true);
+          }}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/70 border border-[#E3E1D7] text-xs text-[#5A7263] hover:border-[#9FB19F] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{copy.searchPlaceholder}</span>
+          </span>
+          <kbd className="hidden sm:inline text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#E7E4D8] text-[#4E6055]">
+            ⌘K
+          </kbd>
+        </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            className="flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-[#E7E4D8]/60 hover:bg-[#E7E4D8] text-[11px] font-semibold text-[#1E352B] cursor-pointer"
+            aria-label="Toggle dark mode"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === 'dark' ? 'Light' : 'Dark'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLanguage(language === 'en' ? 'ne' : 'en')}
+            className="flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-[#E7E4D8]/60 hover:bg-[#E7E4D8] text-[11px] font-semibold text-[#1E352B] cursor-pointer"
+            aria-label="Switch language"
+          >
+            <span className={language === 'ne' ? 'font-nepali' : ''}>
+              {language === 'en' ? 'नेपाली' : 'English'}
+            </span>
+          </button>
+        </div>
+      </div>
+
       <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-5" aria-label="Primary Navigation">
         {NAV_GROUPS.map((group) => (
-          <div key={group.title}>
+          <div key={group.key}>
             <div className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7A8A80]">
-              {group.title}
+              {groupLabels[group.key]}
             </div>
             <div className="space-y-0.5">
               {group.items.map((item) => {
@@ -151,7 +232,7 @@ const AppShell: React.FC = () => {
                   >
                     <span className="flex items-center gap-2.5 truncate">
                       <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#DCE6C1]' : 'text-[#5A7263]'}`} />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{labels[item.id]}</span>
                     </span>
                     {item.id === 'reminders' && pendingReminders > 0 && (
                       <span
@@ -190,7 +271,7 @@ const AppShell: React.FC = () => {
               onClick={() => void signOutUser()}
               className="text-[11px] font-semibold text-[#5A7263] hover:text-[#1E352B] shrink-0 cursor-pointer"
             >
-              Sign out
+              {copy.signOut}
             </button>
           </div>
         ) : (
@@ -200,14 +281,14 @@ const AppShell: React.FC = () => {
               onClick={() => openAuthModal('signin')}
               className="paila-btn-primary !py-2 !px-2 !text-xs"
             >
-              Sign In
+              {copy.signIn}
             </button>
             <button
               type="button"
               onClick={() => openAuthModal('signup')}
               className="paila-btn-secondary !py-2 !px-2 !text-xs"
             >
-              Sign Up
+              {copy.signUp}
             </button>
           </div>
         )}
@@ -224,7 +305,7 @@ const AppShell: React.FC = () => {
           >
             <span className="flex items-center gap-2.5 truncate">
               <ShieldCheck className={`w-4 h-4 ${route === 'admin' ? 'text-[#DCE6C1]' : 'text-[#5A7263]'}`} />
-              Admin Portal
+              {labels.admin}
             </span>
             {!isAdminUser(user) && (
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#FBF2E4] text-[#9A6522]">
@@ -244,7 +325,7 @@ const AppShell: React.FC = () => {
           }`}
         >
           <Settings className={`w-4 h-4 ${route === 'settings' ? 'text-[#DCE6C1]' : 'text-[#5A7263]'}`} />
-          Settings & Backup
+          {labels.settings}
         </button>
         <div className="px-3 pt-1 pb-1">
           <div className="font-nepali text-[11px] font-medium text-[#5A7263]">
@@ -255,6 +336,14 @@ const AppShell: React.FC = () => {
       </div>
     </div>
   );
+
+  const mobileTabs: { id: NavRoute | 'more'; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'dashboard', label: labels.dashboard, icon: Home },
+    { id: 'habits', label: language === 'ne' ? 'बानी' : 'Habits', icon: Flame },
+    { id: 'reminders', label: language === 'ne' ? 'सम्झना' : 'Alerts', icon: Bell },
+    { id: 'gym', label: language === 'ne' ? 'जिम' : 'Gym', icon: Dumbbell },
+    { id: 'more', label: copy.more, icon: Menu },
+  ];
 
   return (
     <div className="min-h-screen bg-[#F8F7F2] text-[#1E352B] flex">
@@ -287,7 +376,7 @@ const AppShell: React.FC = () => {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
         {/* Mobile Top Header */}
-        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#F8F7F2]/90 backdrop-blur-md border-b border-[#E3E1D7]">
+        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 bg-[#F8F7F2]/90 backdrop-blur-md border-b border-[#E3E1D7]">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -297,44 +386,108 @@ const AppShell: React.FC = () => {
             <Menu className="w-5 h-5" />
           </button>
           <PailaWordmark compact />
-          <button
-            type="button"
-            onClick={() => navigate('reminders')}
-            className="relative p-2 -mr-2 rounded-xl text-[#1E352B] hover:bg-[#F1EFE6] cursor-pointer"
-            aria-label="Reminders"
-          >
-            <Bell className="w-5 h-5" />
-            {pendingReminders > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B45646]" />
-            )}
-          </button>
+          <div className="flex items-center gap-0.5 -mr-1.5">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="p-2 rounded-xl text-[#1E352B] hover:bg-[#F1EFE6] cursor-pointer"
+              aria-label="Search and quick actions"
+            >
+              <Search className="w-4.5 h-4.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="p-2 rounded-xl text-[#1E352B] hover:bg-[#F1EFE6] cursor-pointer"
+              aria-label="Toggle dark mode"
+            >
+              {theme === 'dark' ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
+            </button>
+          </div>
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-24 lg:pb-10">
+          {showAnnouncement && announcement && (
+            <div
+              className={`mb-4 px-4 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+                announcement.tone === 'amber'
+                  ? 'bg-[#FBF2E4] border-[#EFE0C7] text-[#9A6522]'
+                  : announcement.tone === 'sage'
+                  ? 'bg-[#EDF2E6] border-[#DCE4D2] text-[#2F5541]'
+                  : 'bg-[#EBF2F6] border-[#CBDCE6] text-[#355B72]'
+              }`}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                {announcement.message}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDismissedAnnAt(announcement.updatedAt)}
+                className="p-1 rounded hover:bg-black/5 shrink-0 cursor-pointer"
+                aria-label="Dismiss announcement"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {!user && (
             <div className="mb-5 px-4 py-2.5 rounded-xl bg-[#EDF2E6] border border-[#DCE4D2] text-[#2F5541] text-xs flex flex-wrap items-center justify-between gap-2">
-              <span>Previewing Paila with sample entries. Sign in or create a free account to start your own blank journey.</span>
+              <span>{copy.previewBanner}</span>
               <div className="flex items-center gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => openAuthModal('signin')}
                   className="font-bold underline cursor-pointer"
                 >
-                  Sign In
+                  {copy.signIn}
                 </button>
                 <button
                   type="button"
                   onClick={() => openAuthModal('signup')}
                   className="px-2.5 py-1 rounded-lg bg-[#2F5541] text-[#F8F7F2] font-semibold cursor-pointer"
                 >
-                  Create Account
+                  {copy.createAccount}
                 </button>
               </div>
             </div>
           )}
-          {renderPage()}
+
+          <Suspense fallback={<PageFallback />}>{renderPage()}</Suspense>
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#F8F7F2]/95 backdrop-blur-md border-t border-[#E3E1D7] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="grid grid-cols-5 gap-1">
+          {mobileTabs.map((t) => {
+            const Icon = t.icon;
+            const active = t.id !== 'more' && route === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => (t.id === 'more' ? setDrawerOpen(true) : navigate(t.id))}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors cursor-pointer ${
+                  active ? 'text-[#2F5541] bg-[#EDF2E6]' : 'text-[#5A7263]'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="text-[10px] font-semibold truncate max-w-full px-1">{t.label}</span>
+                {t.id === 'reminders' && pendingReminders > 0 && (
+                  <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-[#B45646]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
       <AuthModal
         open={authModalOpen}
@@ -346,7 +499,7 @@ const AppShell: React.FC = () => {
       />
 
       {/* Subtle Toast Stack */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-20 lg:bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}

@@ -10,10 +10,14 @@ import {
   User,
 } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, Unsubscribe } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, isAdminEmail, OperationType } from '../firebase';
-import { PailaState, UserSettings } from '../types/paila';
+import { auth, db, handleFirestoreError, isAdminEmail, isAdminUser, OperationType } from '../firebase';
+import { Announcement, AppLanguage, AppTheme, PailaState, Reminder, UserSettings } from '../types/paila';
 import { AuthMode } from '../components/AuthModal';
+import { advanceRecurrenceDate, uid } from '../utils/dates';
 import { createEmptyState, createSeedState } from './seedData';
+
+const UI_THEME_KEY = 'paila_ui_theme_v1';
+const UI_LANG_KEY = 'paila_ui_lang_v1';
 
 interface ToastMessage {
   id: number;
@@ -34,11 +38,20 @@ interface PailaContextValue {
   authModalOpen: boolean;
   authModalMode: AuthMode;
   syncStatus: SyncStatus;
+  theme: AppTheme;
+  language: AppLanguage;
+  announcement: Announcement | null;
+  setTheme: (next: AppTheme) => void;
+  setLanguage: (next: AppLanguage) => void;
   setState: React.Dispatch<React.SetStateAction<PailaState>>;
   update: <K extends keyof PailaState>(
     key: K,
     value: PailaState[K] | ((prev: PailaState[K]) => PailaState[K])
   ) => void;
+  toggleReminder: (id: string) => void;
+  addLinkedReminder: (rem: Omit<Reminder, 'id' | 'done'>) => void;
+  saveAnnouncement: (draft: { message: string; tone: Announcement['tone']; active: boolean }) => Promise<boolean>;
+  sendNtfyNotification: (topic: string, title: string, body: string) => Promise<{ ok: boolean; error?: string }>;
   openAuthModal: (mode?: AuthMode) => void;
   closeAuthModal: () => void;
   signInWithEmail: (email: string, password: string) => Promise<AuthResult>;
@@ -66,6 +79,11 @@ function sanitizeSettings(raw: Partial<UserSettings> | undefined, fallbackName?:
   const phone = typeof raw?.phoneNumber === 'string'
     ? raw.phoneNumber.trim().replace(/[^0-9+\-() ]/g, '').slice(0, 24)
     : '';
+  const ntfyTopic = typeof raw?.ntfyTopic === 'string'
+    ? raw.ntfyTopic.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+    : '';
+  const theme: AppTheme = raw?.theme === 'dark' ? 'dark' : 'light';
+  const language: AppLanguage = raw?.language === 'ne' ? 'ne' : 'en';
   return {
     name: typeof raw?.name === 'string' && raw.name.trim()
       ? raw.name.trim().slice(0, 80)
@@ -79,6 +97,9 @@ function sanitizeSettings(raw: Partial<UserSettings> | undefined, fallbackName?:
       : empty.currencySymbol,
     phoneNumber: phone,
     defaultSmsAlerts: Boolean(raw?.defaultSmsAlerts),
+    ntfyTopic,
+    theme,
+    language,
   };
 }
 
@@ -101,6 +122,26 @@ function mergeState(partial: Partial<PailaState>, fallbackName?: string): PailaS
     journalEntries: Array.isArray(partial.journalEntries) ? partial.journalEntries : [],
     reminders: Array.isArray(partial.reminders) ? partial.reminders : [],
   };
+}
+
+function readLocalTheme(): AppTheme {
+  try {
+    const saved = localStorage.getItem(UI_THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // Ignore storage issues
+  }
+  return 'light';
+}
+
+function readLocalLang(): AppLanguage {
+  try {
+    const saved = localStorage.getItem(UI_LANG_KEY);
+    if (saved === 'ne' || saved === 'en') return saved;
+  } catch {
+    // Ignore storage issues
+  }
+  return 'en';
 }
 
 function friendlyAuthError(err: unknown): string {
@@ -132,11 +173,33 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('signed_out');
+  const [theme, setThemeState] = useState<AppTheme>(readLocalTheme);
+  const [language, setLanguageState] = useState<AppLanguage>(readLocalLang);
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const stateRef = useRef<PailaState>(state);
   stateRef.current = state;
   const isSigningUpRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
+
+  // Sync theme class on <html>
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem(UI_THEME_KEY, theme);
+    } catch {
+      // Ignore
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(UI_LANG_KEY, language);
+    } catch {
+      // Ignore
+    }
+  }, [language]);
 
   const notify = useCallback((text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -146,14 +209,14 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }, 3000);
   }, []);
 
-  const persistWorkspace = useCallback(async (uid: string, next: PailaState) => {
-    const path = `pailaWorkspaces/${uid}`;
+  const persistWorkspace = useCallback(async (uidStr: string, next: PailaState) => {
+    const path = `pailaWorkspaces/${uidStr}`;
     setSyncStatus('saving');
     try {
-      await setDoc(doc(db, 'pailaWorkspaces', uid), {
+      await setDoc(doc(db, 'pailaWorkspaces', uidStr), {
         ...next,
         settings: sanitizeSettings(next.settings),
-        ownerId: uid,
+        ownerId: uidStr,
         version: 1,
         updatedAt: new Date().toISOString(),
       });
@@ -164,17 +227,38 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
+  // Debounce rapid consecutive edits (e.g., tapping +1 Water multiple times) into 1 Firestore write
+  const schedulePersist = useCallback(
+    (uidStr: string, next: PailaState) => {
+      setSyncStatus('saving');
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        void persistWorkspace(uidStr, next).catch(() => {
+          notify('Could not save change — please try again');
+        });
+      }, 350);
+    },
+    [persistWorkspace, notify]
+  );
+
   // Scoped listener inside onAuthStateChanged — never reads while unauthenticated
   useEffect(() => {
     let unsubDoc: Unsubscribe | null = null;
+    let unsubAnn: Unsubscribe | null = null;
     const unsubAuth = onAuthStateChanged(auth, (u) => {
       unsubDoc?.();
+      unsubAnn?.();
       unsubDoc = null;
+      unsubAnn = null;
       setUser(u);
       setAuthLoading(false);
 
       if (!u) {
         setSyncStatus('signed_out');
+        setAnnouncement(null);
         setStateInternal(createSeedState());
         return;
       }
@@ -187,7 +271,14 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const firstName = u.displayName?.split(' ')[0];
           if (snap.exists()) {
             const raw = snap.data() as Partial<PailaState>;
-            setStateInternal(mergeState(raw, firstName));
+            const merged = mergeState(raw, firstName);
+            setStateInternal(merged);
+            if (raw.settings?.theme === 'dark' || raw.settings?.theme === 'light') {
+              setThemeState(raw.settings.theme);
+            }
+            if (raw.settings?.language === 'ne' || raw.settings?.language === 'en') {
+              setLanguageState(raw.settings.language);
+            }
             setSyncStatus('synced');
           } else if (!isSigningUpRef.current) {
             const blank = createEmptyState();
@@ -201,10 +292,27 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           handleFirestoreError(err, OperationType.GET, `pailaWorkspaces/${u.uid}`);
         }
       );
+
+      // Subscribe to admin announcement banner (authenticated read-only)
+      unsubAnn = onSnapshot(
+        doc(db, 'pailaConfig', 'announcement'),
+        (snap) => {
+          if (snap.exists()) {
+            setAnnouncement(snap.data() as Announcement);
+          } else {
+            setAnnouncement(null);
+          }
+        },
+        () => {
+          setAnnouncement(null);
+        }
+      );
     });
 
     return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       unsubDoc?.();
+      unsubAnn?.();
       unsubAuth();
     };
   }, [persistWorkspace]);
@@ -245,6 +353,8 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         const blank = createEmptyState();
         if (name) blank.settings.name = name.split(' ')[0].slice(0, 80);
+        blank.settings.theme = theme;
+        blank.settings.language = language;
         setStateInternal(blank);
         await persistWorkspace(cred.user.uid, blank);
         setAuthModalOpen(false);
@@ -256,7 +366,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isSigningUpRef.current = false;
       }
     },
-    [notify, persistWorkspace]
+    [notify, persistWorkspace, theme, language]
   );
 
   const resetPassword = useCallback(async (email: string): Promise<AuthResult> => {
@@ -282,17 +392,26 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
     await auth.currentUser.getIdToken(true);
-    setUser(auth.currentUser ? Object.assign(Object.create(Object.getPrototypeOf(auth.currentUser)), auth.currentUser) : null);
+    setUser(
+      auth.currentUser
+        ? Object.assign(Object.create(Object.getPrototypeOf(auth.currentUser)), auth.currentUser)
+        : null
+    );
     return Boolean(auth.currentUser.emailVerified);
   }, []);
 
   const signOutUser = useCallback(async () => {
+    if (saveTimerRef.current && auth.currentUser) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      await persistWorkspace(auth.currentUser.uid, stateRef.current).catch(() => {});
+    }
     await signOut(auth);
     notify('Signed out');
-  }, [notify]);
+  }, [notify, persistWorkspace]);
 
   const applyAndSave = useCallback(
-    async (updater: (prev: PailaState) => PailaState) => {
+    (updater: (prev: PailaState) => PailaState, immediate = false) => {
       const activeUser = auth.currentUser;
       if (!activeUser) {
         openAuthModal('signin');
@@ -300,19 +419,26 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
       const next = updater(stateRef.current);
+      stateRef.current = next;
       setStateInternal(next);
-      try {
-        await persistWorkspace(activeUser.uid, next);
-      } catch {
-        notify('Could not save change — please try again');
+      if (immediate) {
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        void persistWorkspace(activeUser.uid, next).catch(() => {
+          notify('Could not save change — please try again');
+        });
+      } else {
+        schedulePersist(activeUser.uid, next);
       }
     },
-    [openAuthModal, persistWorkspace, notify]
+    [openAuthModal, persistWorkspace, schedulePersist, notify]
   );
 
   const setState: React.Dispatch<React.SetStateAction<PailaState>> = useCallback(
     (action) => {
-      void applyAndSave((prev) =>
+      applyAndSave((prev) =>
         typeof action === 'function' ? (action as (p: PailaState) => PailaState)(prev) : action
       );
     },
@@ -324,12 +450,119 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       key: K,
       value: PailaState[K] | ((prev: PailaState[K]) => PailaState[K])
     ) => {
-      void applyAndSave((prev) => ({
+      applyAndSave((prev) => ({
         ...prev,
         [key]: typeof value === 'function' ? (value as (p: PailaState[K]) => PailaState[K])(prev[key]) : value,
       }));
     },
     [applyAndSave]
+  );
+
+  const setTheme = useCallback(
+    (next: AppTheme) => {
+      setThemeState(next);
+      if (auth.currentUser) {
+        applyAndSave((prev) => ({ ...prev, settings: { ...prev.settings, theme: next } }));
+      }
+    },
+    [applyAndSave]
+  );
+
+  const setLanguage = useCallback(
+    (next: AppLanguage) => {
+      setLanguageState(next);
+      if (auth.currentUser) {
+        applyAndSave((prev) => ({ ...prev, settings: { ...prev.settings, language: next } }));
+      }
+    },
+    [applyAndSave]
+  );
+
+  // Toggle reminder completion and automatically schedule next occurrence for recurring items
+  const toggleReminder = useCallback(
+    (id: string) => {
+      const target = stateRef.current.reminders.find((r) => r.id === id);
+      if (!target) return;
+      const markingDone = !target.done;
+      const nextDate = markingDone ? advanceRecurrenceDate(target.dueDate, target.recurrence) : null;
+
+      applyAndSave((prev) => {
+        const updated = prev.reminders.map((r) => (r.id === id ? { ...r, done: markingDone } : r));
+        if (nextDate) {
+          const cloned: Reminder = {
+            ...target,
+            id: uid('rem'),
+            dueDate: nextDate,
+            done: false,
+          };
+          return { ...prev, reminders: [cloned, ...updated] };
+        }
+        return { ...prev, reminders: updated };
+      });
+
+      if (auth.currentUser) {
+        if (nextDate) notify(`Done! Next ${target.recurrence} reminder set for ${nextDate}`);
+        else notify(markingDone ? 'Reminder completed' : 'Reminder reopened');
+      }
+    },
+    [applyAndSave, notify]
+  );
+
+  const addLinkedReminder = useCallback(
+    (rem: Omit<Reminder, 'id' | 'done'>) => {
+      applyAndSave((prev) => ({
+        ...prev,
+        reminders: [{ ...rem, id: uid('rem'), done: false }, ...prev.reminders],
+      }));
+      if (auth.currentUser) notify('Synced reminder added');
+    },
+    [applyAndSave, notify]
+  );
+
+  const saveAnnouncement = useCallback(
+    async (draft: { message: string; tone: Announcement['tone']; active: boolean }): Promise<boolean> => {
+      if (!isAdminUser(auth.currentUser)) return false;
+      const payload: Announcement = {
+        message: draft.message.trim().slice(0, 280),
+        tone: draft.tone,
+        active: draft.active && draft.message.trim().length > 0,
+        updatedAt: new Date().toISOString(),
+        updatedBy: 'admin',
+      };
+      try {
+        await setDoc(doc(db, 'pailaConfig', 'announcement'), payload);
+        notify(payload.active ? 'Announcement published to all users' : 'Announcement hidden');
+        return true;
+      } catch (err) {
+        notify('Could not update announcement');
+        try {
+          handleFirestoreError(err, OperationType.WRITE, 'pailaConfig/announcement');
+        } catch {
+          // Logged
+        }
+        return false;
+      }
+    },
+    [notify]
+  );
+
+  const sendNtfyNotification = useCallback(
+    async (topic: string, title: string, body: string): Promise<{ ok: boolean; error?: string }> => {
+      const cleaned = topic.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+      if (!cleaned) return { ok: false, error: 'Enter an ntfy topic name first.' };
+      try {
+        const res = await fetch(`https://ntfy.sh/${encodeURIComponent(cleaned)}`, {
+          method: 'POST',
+          headers: { Title: title, Tags: 'seedling' },
+          body,
+        });
+        if (!res.ok) return { ok: false, error: `ntfy returned HTTP ${res.status}` };
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while reaching ntfy.sh' };
+      }
+    },
+    []
   );
 
   const exportBackup = useCallback(() => {
@@ -351,7 +584,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return { ok: false, error: 'Invalid JSON file format.' };
         }
         const merged = mergeState(parsed);
-        void applyAndSave(() => merged);
+        applyAndSave(() => merged, true);
         notify('Backup restored to your account');
         return { ok: true };
       } catch {
@@ -365,17 +598,21 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const starter = createSeedState();
     const firstName = auth.currentUser?.displayName?.split(' ')[0];
     if (firstName) starter.settings.name = firstName;
-    void applyAndSave(() => starter);
+    starter.settings.theme = theme;
+    starter.settings.language = language;
+    applyAndSave(() => starter, true);
     notify('Sample data restored');
-  }, [applyAndSave, notify]);
+  }, [applyAndSave, notify, theme, language]);
 
   const clearAllData = useCallback(() => {
     const empty = createEmptyState();
     const firstName = auth.currentUser?.displayName?.split(' ')[0];
     if (firstName) empty.settings.name = firstName;
-    void applyAndSave(() => empty);
+    empty.settings.theme = theme;
+    empty.settings.language = language;
+    applyAndSave(() => empty, true);
     notify('All data cleared — fresh start');
-  }, [applyAndSave, notify]);
+  }, [applyAndSave, notify, theme, language]);
 
   return (
     <PailaContext.Provider
@@ -386,8 +623,17 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authModalOpen,
         authModalMode,
         syncStatus,
+        theme,
+        language,
+        announcement,
+        setTheme,
+        setLanguage,
         setState,
         update,
+        toggleReminder,
+        addLinkedReminder,
+        saveAnnouncement,
+        sendNtfyNotification,
         openAuthModal,
         closeAuthModal,
         signInWithEmail,
