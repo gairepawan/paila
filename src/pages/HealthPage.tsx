@@ -13,12 +13,13 @@ import {
 import { HealthLog } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { ProgressBar, SectionHeader } from '../components/UI';
-import { formatWeekdayShort, lastNDays, toISODate } from '../utils/dates';
+import { formatWeekdayShort, lastNDays } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 export const HealthPage: React.FC = () => {
   const { state, update } = usePaila();
-  const today = toISODate();
-  const last7 = lastNDays(7);
+  const { now, todayKey: today } = useClock();
+  const last7 = lastNDays(7, now);
 
   const current: HealthLog = state.healthLogs.find((l) => l.date === today) ?? {
     date: today,

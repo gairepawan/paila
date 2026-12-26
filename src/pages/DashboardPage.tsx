@@ -25,22 +25,23 @@ import {
 import { NavRoute } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { COPY, getLocalizedGreeting } from '../utils/i18n';
+import { useClock } from '../hooks/useClock';
 import {
   computeStreak,
+  formatClockTime,
   formatFriendlyDate,
   formatShortDate,
   formatWeekdayShort,
   lastNDays,
-  toISODate,
   uid,
 } from '../utils/dates';
 import { Badge, ProgressBar, ProgressRing, categoryTone } from '../components/UI';
 
 export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> = ({ onNavigate }) => {
   const { state, user, language, update, toggleReminder, notify } = usePaila();
+  const { now, todayKey: today, timeSource } = useClock();
   const copy = COPY[language];
-  const today = toISODate();
-  const last7 = lastNDays(7);
+  const last7 = lastNDays(7, now);
 
   // 60-second daily check-in state
   const [checkFocus, setCheckFocus] = useState('');
@@ -175,13 +176,31 @@ export const DashboardPage: React.FC<{ onNavigate: (route: NavRoute) => void }> 
         />
         <div className="relative flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#DCE6C1]">
-              {formatFriendlyDate()} · Your Personal Life Companion
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#DCE6C1] flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>{formatFriendlyDate(now)}</span>
+              <span className="opacity-50">·</span>
+              <span
+                className="inline-flex items-center gap-1.5 tabular-nums"
+                title={
+                  timeSource === 'online'
+                    ? 'Synced with online time'
+                    : 'Using device clock (offline fallback)'
+                }
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    timeSource === 'online' ? 'bg-[#9FC08D]' : 'bg-[#D9C79E]'
+                  }`}
+                />
+                {formatClockTime(now)}
+              </span>
+              <span className="opacity-50 hidden sm:inline">·</span>
+              <span className="hidden sm:inline">Your Personal Life Companion</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] mt-2">
               {user && state.settings.name && state.settings.name !== 'Friend'
-                ? `${getLocalizedGreeting(language)}, ${state.settings.name}.`
-                : `${getLocalizedGreeting(language)}.`}
+                ? `${getLocalizedGreeting(language, now)}, ${state.settings.name}.`
+                : `${getLocalizedGreeting(language, now)}.`}
             </h1>
             <p className="text-sm sm:text-[15px] text-[#E6EDE2] mt-1.5 max-w-xl">
               {copy.taglineShort}

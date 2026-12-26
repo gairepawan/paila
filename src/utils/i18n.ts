@@ -1,4 +1,5 @@
 import { AppLanguage, NavRoute } from '../types/paila';
+import { getSyncedNow } from './dates';
 
 export const NAV_LABELS: Record<AppLanguage, Record<NavRoute, string>> = {
   en: {
@@ -119,8 +120,8 @@ export const COPY: Record<AppLanguage, {
   },
 };
 
-export function getLocalizedGreeting(lang: AppLanguage): string {
-  const h = new Date().getHours();
+export function getLocalizedGreeting(lang: AppLanguage, date: Date = getSyncedNow()): string {
+  const h = date.getHours();
   if (h < 12) return COPY[lang].goodMorning;
   if (h < 17) return COPY[lang].goodAfternoon;
   return COPY[lang].goodEvening;

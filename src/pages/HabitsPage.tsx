@@ -3,19 +3,20 @@ import { Check, Flame, Plus, Repeat, Trash2, Trophy } from 'lucide-react';
 import { GoalCategory } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, SectionHeader, StatCard, categoryTone } from '../components/UI';
-import { computeStreak, formatWeekdayShort, lastNDays, toISODate, uid } from '../utils/dates';
+import { computeStreak, formatWeekdayShort, lastNDays, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 const CATEGORIES: GoalCategory[] = ['Health', 'Learning', 'Music', 'Career', 'Finance', 'Personal'];
 
 export const HabitsPage: React.FC = () => {
   const { state, update, notify } = usePaila();
+  const { now, todayKey: today } = useClock();
   const [modalOpen, setModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<GoalCategory>('Health');
   const [targetPerWeek, setTargetPerWeek] = useState(5);
 
-  const days = lastNDays(7);
-  const today = toISODate();
+  const days = lastNDays(7, now);
 
   const toggleDate = (habitId: string, iso: string) => {
     update('habits', (prev) =>

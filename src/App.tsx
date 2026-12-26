@@ -28,7 +28,7 @@ import { PailaWordmark } from './components/PailaLogo';
 import { AuthModal } from './components/AuthModal';
 import { CommandPalette } from './components/CommandPalette';
 import { COPY, GROUP_LABELS, NAV_LABELS } from './utils/i18n';
-import { toISODate } from './utils/dates';
+import { ClockProvider, useClock } from './hooks/useClock';
 
 // Lazy-loaded route chunks for much faster initial mobile load
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
@@ -117,7 +117,7 @@ const AppShell: React.FC = () => {
   const groupLabels = GROUP_LABELS[language];
   const copy = COPY[language];
 
-  const today = toISODate();
+  const { todayKey: today } = useClock();
   const pendingReminders = state.reminders.filter((r) => !r.done && r.dueDate <= today).length;
 
   useEffect(() => {
@@ -515,9 +515,11 @@ const AppShell: React.FC = () => {
 
 export function App() {
   return (
-    <PailaProvider>
-      <AppShell />
-    </PailaProvider>
+    <ClockProvider>
+      <PailaProvider>
+        <AppShell />
+      </PailaProvider>
+    </ClockProvider>
   );
 }
 

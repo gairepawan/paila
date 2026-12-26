@@ -15,6 +15,7 @@ import { GoalCategory, Priority, Reminder } from '../types/paila';
 import { usePaila } from '../store/usePailaStore';
 import { Badge, EmptyState, Modal, SectionHeader, categoryTone, priorityTone } from '../components/UI';
 import { formatShortDate, offsetDate, toISODate, uid } from '../utils/dates';
+import { useClock } from '../hooks/useClock';
 
 const CATEGORIES: (GoalCategory | 'Reminder')[] = [
   'Reminder',
@@ -28,6 +29,7 @@ const CATEGORIES: (GoalCategory | 'Reminder')[] = [
 
 export const RemindersPage: React.FC = () => {
   const { state, update, toggleReminder, notify } = usePaila();
+  const { todayKey: today } = useClock();
   const [tab, setTab] = useState<'today' | 'upcoming' | 'overdue' | 'completed'>('today');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
@@ -43,7 +45,6 @@ export const RemindersPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [smsAlert, setSmsAlert] = useState(Boolean(state.settings.defaultSmsAlerts));
 
-  const today = toISODate();
   const savedPhone = (state.settings.phoneNumber ?? '').trim();
 
   const buckets = {

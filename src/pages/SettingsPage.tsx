@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Download, Globe, Moon, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
+import { Bell, Clock, Download, Globe, Moon, RefreshCw, RotateCcw, Sun, Trash2, Upload } from 'lucide-react';
 import { usePaila } from '../store/usePailaStore';
+import { useClock } from '../hooks/useClock';
+import { formatClockTime, formatFriendlyDate } from '../utils/dates';
 import { SectionHeader } from '../components/UI';
 import { PailaLogoMark } from '../components/PailaLogo';
 
@@ -19,6 +21,7 @@ export const SettingsPage: React.FC = () => {
     clearAllData,
     notify,
   } = usePaila();
+  const { now, timeSource, lastSyncedAt, syncing, refreshTime } = useClock();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState('');
   const [phoneDraft, setPhoneDraft] = useState(state.settings.phoneNumber ?? '');
@@ -127,6 +130,49 @@ export const SettingsPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#FAF9F4] border border-[#E3E1D7] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-[#2F5541] shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold text-[#1E352B] flex flex-wrap items-center gap-2">
+                    <span>Date &amp; Time</span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        timeSource === 'online'
+                          ? 'bg-[#DCE6C1]/60 text-[#2F5541]'
+                          : 'bg-[#ECEAE1] text-[#5A7263]'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          timeSource === 'online' ? 'bg-[#2F5541]' : 'bg-[#8A9A8F]'
+                        }`}
+                      />
+                      {timeSource === 'online' ? 'Online synced' : 'Device clock'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#5A7263] mt-0.5 tabular-nums">
+                    {formatFriendlyDate(now)} · {formatClockTime(now)}
+                    {lastSyncedAt
+                      ? ` · Synced ${formatClockTime(new Date(lastSyncedAt))}`
+                      : ' · Syncs automatically when online'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await refreshTime();
+                  notify(ok ? 'Time synced online!' : 'Offline — using device clock');
+                }}
+                disabled={syncing}
+                className="paila-btn-secondary !py-1.5 !px-3 text-xs shrink-0 self-start sm:self-center disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing ? 'Syncing...' : 'Sync now'}
+              </button>
             </div>
           </div>
 
