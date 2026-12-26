@@ -19,6 +19,7 @@ import {
 import { NavRoute } from './types/paila';
 import { PailaProvider, usePaila } from './store/usePailaStore';
 import { PailaWordmark } from './components/PailaLogo';
+import { AuthModal } from './components/AuthModal';
 import { toISODate } from './utils/dates';
 import { DashboardPage } from './pages/DashboardPage';
 import { GoalsPage } from './pages/GoalsPage';
@@ -71,7 +72,20 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 
 const AppShell: React.FC = () => {
-  const { state, toasts } = usePaila();
+  const {
+    state,
+    user,
+    syncStatus,
+    authModalOpen,
+    authModalMode,
+    openAuthModal,
+    closeAuthModal,
+    signInWithEmail,
+    signUpWithEmail,
+    resetPassword,
+    signOutUser,
+    toasts,
+  } = usePaila();
   const [route, setRoute] = useState<NavRoute>('dashboard');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -153,6 +167,47 @@ const AppShell: React.FC = () => {
       </nav>
 
       <div className="p-3 border-t border-[#E3E1D7] space-y-2">
+        {user ? (
+          <div className="px-2.5 py-2 rounded-xl bg-white/70 border border-[#E3E1D7] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#1E352B] truncate">
+                {user.displayName || user.email}
+              </div>
+              <div className="text-[10px] text-[#5A7263]">
+                {syncStatus === 'saving'
+                  ? 'Saving...'
+                  : syncStatus === 'error'
+                  ? 'Sync issue'
+                  : 'Synced across devices'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              className="text-[11px] font-semibold text-[#5A7263] hover:text-[#1E352B] shrink-0 cursor-pointer"
+            >
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => openAuthModal('signin')}
+              className="paila-btn-primary !py-2 !px-2 !text-xs"
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => openAuthModal('signup')}
+              className="paila-btn-secondary !py-2 !px-2 !text-xs"
+            >
+              Sign Up
+            </button>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => navigate('settings')}
@@ -230,9 +285,39 @@ const AppShell: React.FC = () => {
         </header>
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          {!user && (
+            <div className="mb-5 px-4 py-2.5 rounded-xl bg-[#EDF2E6] border border-[#DCE4D2] text-[#2F5541] text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>Previewing Paila with sample entries. Sign in or create your own Paila account to save your journey.</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signin')}
+                  className="font-bold underline cursor-pointer"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signup')}
+                  className="px-2.5 py-1 rounded-lg bg-[#2F5541] text-[#F8F7F2] font-semibold cursor-pointer"
+                >
+                  Create Account
+                </button>
+              </div>
+            </div>
+          )}
           {renderPage()}
         </main>
       </div>
+
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authModalMode}
+        onClose={closeAuthModal}
+        onSignIn={signInWithEmail}
+        onSignUp={signUpWithEmail}
+        onResetPassword={resetPassword}
+      />
 
       {/* Subtle Toast Stack */}
       <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
