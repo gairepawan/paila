@@ -313,7 +313,7 @@ const AppShell: React.FC = () => {
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {!user && (
             <div className="mb-5 px-4 py-2.5 rounded-xl bg-[#EDF2E6] border border-[#DCE4D2] text-[#2F5541] text-xs flex flex-wrap items-center justify-between gap-2">
-              <span>Previewing Paila with sample entries. Sign in or create your own Paila account to save your journey.</span>
+              <span>Previewing Paila with sample entries. Sign in or create a free account to start your own blank journey.</span>
               <div className="flex items-center gap-3 shrink-0">
                 <button
                   type="button"

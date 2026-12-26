@@ -136,6 +136,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const stateRef = useRef<PailaState>(state);
   stateRef.current = state;
+  const isSigningUpRef = useRef(false);
 
   const notify = useCallback((text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -188,11 +189,11 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const raw = snap.data() as Partial<PailaState>;
             setStateInternal(mergeState(raw, firstName));
             setSyncStatus('synced');
-          } else {
-            const starter = createSeedState();
-            if (firstName) starter.settings.name = firstName;
-            setStateInternal(starter);
-            void persistWorkspace(u.uid, starter);
+          } else if (!isSigningUpRef.current) {
+            const blank = createEmptyState();
+            if (firstName) blank.settings.name = firstName.slice(0, 80);
+            setStateInternal(blank);
+            void persistWorkspace(u.uid, blank);
           }
         },
         (err) => {
@@ -233,6 +234,7 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const signUpWithEmail = useCallback(
     async (name: string, email: string, password: string): Promise<AuthResult> => {
+      isSigningUpRef.current = true;
       try {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         if (name) {
@@ -241,15 +243,17 @@ export const PailaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (isAdminEmail(cred.user) && !cred.user.emailVerified) {
           void sendEmailVerification(cred.user).catch(() => {});
         }
-        const starter = createSeedState();
-        if (name) starter.settings.name = name.split(' ')[0].slice(0, 80);
-        setStateInternal(starter);
-        await persistWorkspace(cred.user.uid, starter);
+        const blank = createEmptyState();
+        if (name) blank.settings.name = name.split(' ')[0].slice(0, 80);
+        setStateInternal(blank);
+        await persistWorkspace(cred.user.uid, blank);
         setAuthModalOpen(false);
         notify(`Welcome to Paila, ${name.split(' ')[0] || 'Friend'}!`);
         return { ok: true };
       } catch (err) {
         return { ok: false, error: friendlyAuthError(err) };
+      } finally {
+        isSigningUpRef.current = false;
       }
     },
     [notify, persistWorkspace]
